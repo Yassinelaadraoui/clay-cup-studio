@@ -27,6 +27,17 @@ try {
   renderer.toneMapping = T.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.35;
   stage.append(renderer.domElement);
+  // Tablets can drop the GPU context when memory is low or the app is in the background.
+  renderer.domElement.addEventListener("webglcontextlost", (e) => {
+    e.preventDefault();
+    notice("The 3D view paused (graphics memory was reclaimed). Your project is safe; it will come back shortly.");
+  });
+  renderer.domElement.addEventListener("webglcontextrestored", () => {
+    decalURL = "";
+    wrapTexture = null;
+    redraw();
+    notice("3D view restored.");
+  });
   scene = new T.Scene();
   cam = new T.PerspectiveCamera(35, 1, 1, 2000);
   cam.position.set(72, 58, 210);
