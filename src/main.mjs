@@ -1,7 +1,7 @@
 // Entry point. Importing a module wires up its controls; boot() loads the saved project.
 import { app } from "./app.mjs";
 import { $, download, notice } from "./util.mjs";
-import { camera, redraw, resetView } from "./scene.mjs";
+import { camera, redraw, resetView, screenPointOfLayer, viewState } from "./scene.mjs";
 import { startTour } from "./tour.mjs";
 import { exportModel } from "./export.mjs";
 import { paintTrace, sync } from "./editor.mjs";
@@ -57,4 +57,4 @@ boot().catch((e) => {
 });
 
 // Handy for debugging and for the automated tests.
-globalThis.claycup = { app };
+globalThis.claycup = { app, screenPointOfLayer, viewState };

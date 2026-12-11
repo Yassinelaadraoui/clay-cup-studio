@@ -460,6 +460,9 @@ function installPicking(el) {
   el.addEventListener("pointercancel", release, true);
   el.addEventListener("lostpointercapture", release, true);
 }
+/** Current camera distance and angle around the mug (for tests). */
+export const viewState = () =>
+  cam ? { distance: cam.position.length(), azimuth: Math.atan2(cam.position.x, cam.position.z) } : null;
 export function camera(angle) {
   if (!controls) return;
   const d = Math.max(app.state.diameter, app.state.height) * 2.55;
@@ -481,6 +484,16 @@ export function thumbnail(width = 192) {
   } catch {
     return "";
   }
+}
+
+/** Client (CSS pixel) position of a clay layer's centre, for tests and accessibility helpers. */
+export function screenPointOfLayer(index) {
+  const mesh = mug?.children.find((m) => m.userData.role === "clay" && m.userData.layer === index);
+  if (!mesh) return null;
+  mesh.geometry.computeBoundingBox();
+  const c = mesh.geometry.boundingBox.getCenter(new T.Vector3()).project(cam),
+    rect = renderer.domElement.getBoundingClientRect();
+  return { x: rect.left + ((c.x + 1) / 2) * rect.width, y: rect.top + ((1 - c.y) / 2) * rect.height };
 }
 
 /** Return to the standard three-quarter view and default zoom. */
