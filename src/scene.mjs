@@ -30,7 +30,9 @@ try {
   // Tablets can drop the GPU context when memory is low or the app is in the background.
   renderer.domElement.addEventListener("webglcontextlost", (e) => {
     e.preventDefault();
-    notice("The 3D view paused (graphics memory was reclaimed). Your project is safe; it will come back shortly.");
+    notice(
+      "The 3D view paused (graphics memory was reclaimed). Your project is safe; it will come back shortly.",
+    );
   });
   renderer.domElement.addEventListener("webglcontextrestored", () => {
     decalURL = "";
