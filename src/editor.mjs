@@ -300,3 +300,23 @@ export function guide() {
   target.append(ol);
   if (!app.state.layers.length) target.append(txt("p", "Add at least one piece to make cutout templates."));
 }
+
+// Keyboard on the 3D view: arrows nudge the selected piece (Shift = 5 mm), Delete removes it.
+$("stage").addEventListener("keydown", (e) => {
+  const p = app.state.layers[app.selected];
+  if (!p) return;
+  const step = e.shiftKey ? 5 : 1,
+    move = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
+  if (move && p.surface !== "handle") {
+    p.x += move[0];
+    p.y += move[1];
+    app.previewPicked = true;
+    controlsFor(p);
+    redraw();
+    persist("Piece nudged · saved on this device");
+    e.preventDefault();
+  } else if (e.key === "Delete" || e.key === "Backspace") {
+    $("remove").click();
+    e.preventDefault();
+  }
+});

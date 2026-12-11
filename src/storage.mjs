@@ -56,7 +56,7 @@ export async function listDrafts() {
   try {
     const all = await tx("readonly", (s) => req(s.getAll()));
     return all
-      .map(({ id, name, updatedAt }) => ({ id, name, updatedAt }))
+      .map(({ id, name, updatedAt, thumb }) => ({ id, name, updatedAt, thumb }))
       .sort((a, b) => b.updatedAt - a.updatedAt);
   } catch {
     return [...(fallback?.values() || [])]
@@ -76,8 +76,8 @@ export async function loadDraft(id) {
 }
 
 /** Save a draft. Throws if the browser refused to store it (e.g. storage full). */
-export async function saveDraft(id, design) {
-  const rec = { id, name: design.name, updatedAt: Date.now(), design };
+export async function saveDraft(id, design, thumb = "") {
+  const rec = { id, name: design.name, updatedAt: Date.now(), design, thumb };
   try {
     await tx("readwrite", (s) => req(s.put(rec)));
   } catch (e) {

@@ -33,14 +33,18 @@
       <div class="studio">
         <section class="preview" aria-label="3D mug preview">
           <header><span class="chip">● LIVE 3D</span><span id="preview-name"></span></header>
-          <div id="stage" aria-label="Rotate the mug by dragging"></div>
+          <div
+            id="stage"
+            tabindex="0"
+            aria-label="3D mug. Drag to turn it, drag a piece to move it, pinch to zoom. With a piece selected, arrow keys nudge it."
+          ></div>
           <footer>
             <span id="stage-tip">Drag onto the mug or handle · drag empty glaze to turn</span>
             <div>
               <button id="undo-design" title="Undo (Ctrl+Z)" disabled>↶ Undo</button
               ><button id="redo-design" title="Redo (Ctrl+Shift+Z)" disabled>↷ Redo</button
-              ><button id="front">Front</button><button id="side">Handle</button
-              ><button id="back">Back</button>
+              ><button id="reset-view" title="Reset the view">⟲ View</button><button id="front">Front</button
+              ><button id="side">Handle</button><button id="back">Back</button>
             </div>
           </footer>
         </section>
@@ -52,12 +56,15 @@
           </div>
           <section id="pieces" class="panel">
             <details class="projects">
-              <summary>Project · <span id="project-status">saved on this device</span></summary>
-              <label class="field">Open project<select id="draft-list"></select></label>
+              <summary>
+                Projects · <span id="project-count"></span> ·
+                <span id="project-status" role="status" aria-live="polite">Saved on this device</span>
+              </summary>
               <label class="field">Project name<input id="name" maxlength="60" /></label>
+              <div id="project-gallery" class="project-gallery" aria-label="Your projects"></div>
               <div class="row wrap">
                 <button id="blank">New blank mug</button><button id="preset">New from sample</button
-                ><button id="draft-delete">Delete project</button>
+                ><button id="draft-duplicate">Duplicate</button><button id="draft-delete">Delete</button>
               </div>
               <div class="row wrap">
                 <button id="file-save">Save to file</button
@@ -282,10 +289,19 @@
           <strong>Made at your pace.</strong><br />
           Start with the sample, or shape something entirely yours.
           <small id="version"></small>
+          <button class="link" id="tour-again" type="button">Show the quick tour again</button>
         </div>
       </div>
     </main>
     <article id="paper" aria-label="Printable templates"></article>
     <div id="clay-ghost" hidden></div>
+    <div id="tour" class="tour" role="dialog" aria-modal="false" aria-labelledby="tour-title" hidden>
+      <p class="eyebrow" id="tour-step"></p>
+      <h2 id="tour-title"></h2>
+      <p id="tour-text"></p>
+      <div class="row">
+        <button id="tour-skip">Skip</button><button id="tour-next" class="primary">Next</button>
+      </div>
+    </div>
   </body>
 </html>

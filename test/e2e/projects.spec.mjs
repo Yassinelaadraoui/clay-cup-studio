@@ -50,19 +50,50 @@ test("new projects never overwrite the current one; files round-trip", async ({ 
   await openFresh(page);
   await openProjects(page);
   await page.click("#blank");
-  await expect(page.locator("#draft-list option")).toHaveCount(2);
+  await expect(page.locator(".project-card")).toHaveCount(2);
   await expect(page.locator("#name")).toHaveValue("Untitled mug");
   await page.fill("#name", "Second mug");
   await settle(page);
-  await expect(page.locator("#draft-list option")).toHaveText(["Second mug", "Storm Club"]);
+  await expect(page.locator(".project-card strong")).toHaveText(["Second mug", "Storm Club"]);
+  await expect(page.locator("#project-status")).toContainText("Saved");
   const [download] = await Promise.all([page.waitForEvent("download"), page.click("#file-save")]);
   expect(download.suggestedFilename()).toBe("Second-mug.claycup.json");
   const file = await download.path();
   await page.setInputFiles("#file-open", file);
   await settle(page);
-  await expect(page.locator("#draft-list option")).toHaveCount(3);
+  await expect(page.locator(".project-card")).toHaveCount(3);
   // Switching back to the first project restores it.
-  await page.selectOption("#draft-list", { label: "Storm Club" });
+  await page.locator(".project-card", { hasText: "Storm Club" }).click();
   await settle(page);
   expect((await design(page)).name).toBe("Storm Club");
+});
+
+test("duplicate makes an independent copy", async ({ page }) => {
+  await openFresh(page);
+  await openProjects(page);
+  await page.click("#draft-duplicate");
+  await expect(page.locator(".project-card")).toHaveCount(2);
+  expect((await design(page)).name).toBe("Storm Club copy");
+  await page.click("#add");
+  await settle(page);
+  await page
+    .locator(".project-card")
+    .filter({ has: page.locator("strong", { hasText: /^Storm Club$/ }) })
+    .first()
+    .click();
+  await settle(page);
+  expect((await design(page)).layers).toHaveLength(3);
+});
+
+test("first-run tour can be followed or skipped, and stays dismissed", async ({ page }) => {
+  await openFresh(page, { tour: true });
+  await expect(page.locator("#tour")).toBeVisible();
+  await page.click("#tour-next");
+  await page.click("#tour-next");
+  await expect(page.locator("#clay")).toBeVisible();
+  await page.click("#tour-skip");
+  await expect(page.locator("#tour")).toBeHidden();
+  await page.reload();
+  await ready(page);
+  await expect(page.locator("#tour")).toBeHidden();
 });

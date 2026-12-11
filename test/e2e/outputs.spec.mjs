@@ -23,7 +23,8 @@ test("every 3D export format downloads a non-empty file", async ({ page }) => {
 test("the print guide builds with decoded artwork", async ({ page }) => {
   await openFresh(page);
   await page.evaluate(() => (window.print = () => {}));
-  await page.click("#print");
+  await page.click("[data-tab=guide]");
+  await page.click("#print2");
   await expect(page.locator("#notice")).toContainText("Print guide ready");
   const images = await page.$$eval("#paper img", (imgs) => imgs.map((i) => i.complete && i.naturalWidth > 0));
   expect(images.length).toBeGreaterThan(2);

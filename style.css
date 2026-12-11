@@ -603,3 +603,81 @@ button.link:hover {
     display: none;
   }
 }
+/* projects gallery, tour, save state */
+.project-gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 8px;
+  max-height: 300px;
+  overflow: auto;
+  margin: 8px 0;
+}
+.project-card {
+  display: grid;
+  gap: 3px;
+  padding: 6px;
+  text-align: left;
+  font-weight: 600;
+}
+.project-card img {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: 6px;
+  background: #ecdbe5;
+}
+.project-card strong {
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.project-card small {
+  margin: 0;
+  font-size: 11px;
+}
+.project-card[aria-pressed="true"] {
+  border-color: #73559b;
+  box-shadow: 0 0 0 2px #73559b55;
+}
+#project-status[data-state="error"] {
+  color: #a3262f;
+  font-weight: 700;
+}
+#project-status[data-state="saved"] {
+  color: #3f6e4a;
+}
+.tour {
+  position: fixed;
+  right: max(16px, calc((100vw - 1230px) / 2 + 24px));
+  bottom: 16px;
+  z-index: 50;
+  width: min(380px, calc(100vw - 32px));
+  background: #fffaf6;
+  border: 1px solid #d6bcb0;
+  border-radius: 16px;
+  padding: 16px 18px;
+  box-shadow: 0 14px 40px #3a24344a;
+}
+.tour h2 {
+  font:
+    700 21px Georgia,
+    serif;
+  margin: 4px 0 6px;
+}
+.tour .row {
+  justify-content: flex-end;
+}
+#stage:focus-visible {
+  outline: 3px solid #7959b4;
+  outline-offset: -3px;
+}
+/* Tablets and short screens: drop the big welcome so the mug and controls fit on one screen. */
+@media (max-height: 900px), (max-width: 1100px) {
+  .intro {
+    display: none;
+  }
+  main {
+    padding-top: 14px;
+  }
+}

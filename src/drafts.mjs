@@ -6,7 +6,7 @@ import { createHistory } from "./history.mjs";
 import * as store from "./storage.mjs";
 import { blankDesign, sampleDesign } from "./samples.mjs";
 import { sync } from "./editor.mjs";
-import { camera, redraw } from "./scene.mjs";
+import { camera, redraw, thumbnail } from "./scene.mjs";
 
 export const VERSION = typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "dev";
 const SAVE_DELAY = 300;
@@ -23,7 +23,16 @@ export function persist(message = "Saved on this device") {
   pendingMessage = message;
   clearTimeout(saveTimer);
   saveTimer = setTimeout(flush, SAVE_DELAY);
+  status("Unsaved changes…");
 }
+
+/** The honest save indicator next to the project name. */
+function status(text, state = "pending") {
+  const el = $("project-status");
+  el.textContent = text;
+  el.dataset.state = state;
+}
+const clock = (t) => new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
 /** Save now. Safe to call at any time; returns when the write finished. */
 export function flush() {
@@ -34,21 +43,25 @@ export function flush() {
   updateHistoryButtons();
   const id = app.draftId,
     snapshot = cloneDesign(app.state),
-    message = pendingMessage;
+    message = pendingMessage,
+    thumb = thumbnail();
+  status("Saving…");
   saving = saving
-    .then(() => store.saveDraft(id, snapshot))
+    .then(() => store.saveDraft(id, snapshot, thumb))
     .then(
       () => {
         notice(message);
-        const option = $("draft-list").querySelector(`option[value="${CSS.escape(id)}"]`);
-        if (option && option.textContent !== snapshot.name) option.textContent = snapshot.name;
+        status("Saved " + clock(Date.now()), "saved");
+        updateCard(id, snapshot.name, thumb);
       },
-      (e) =>
+      (e) => {
+        status("Not saved", "error");
         notice(
           e?.message?.startsWith("This browser")
             ? e.message
             : "This browser did not save the design. Use Save to file before closing.",
-        ),
+        );
+      },
     );
   return saving;
 }
@@ -84,18 +97,34 @@ export function redo() {
   updateHistoryButtons();
 }
 
+function card(d) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "project-card";
+  b.dataset.id = d.id;
+  b.setAttribute("aria-pressed", String(d.id === app.draftId));
+  const img = document.createElement("img");
+  img.alt = "";
+  if (d.thumb) img.src = d.thumb;
+  const name = document.createElement("strong"),
+    when = document.createElement("small");
+  name.textContent = d.name;
+  when.textContent = new Date(d.updatedAt).toLocaleDateString([], { day: "numeric", month: "short" });
+  b.append(img, name, when);
+  b.onclick = () => d.id !== app.draftId && openDraft(d.id);
+  return b;
+}
+function updateCard(id, name, thumb) {
+  const b = $("project-gallery").querySelector(`[data-id="${CSS.escape(id)}"]`);
+  if (!b) return refreshDraftList();
+  b.querySelector("strong").textContent = name;
+  if (thumb) b.querySelector("img").src = thumb;
+}
+
 async function refreshDraftList() {
-  const list = await store.listDrafts(),
-    select = $("draft-list");
-  select.replaceChildren(
-    ...list.map((d) => {
-      const o = document.createElement("option");
-      o.value = d.id;
-      o.textContent = d.name;
-      return o;
-    }),
-  );
-  select.value = app.draftId;
+  const list = await store.listDrafts();
+  $("project-gallery").replaceChildren(...list.map(card));
+  $("project-count").textContent = list.length === 1 ? "1 project" : list.length + " projects";
   $("draft-delete").disabled = list.length < 2;
 }
 
@@ -127,6 +156,8 @@ async function openDraft(id) {
   history.reset(app.state);
   updateHistoryButtons();
   camera(0.24);
+  status("Saved", "saved");
+  await refreshDraftList();
 }
 
 async function deleteCurrent() {
@@ -182,13 +213,23 @@ export async function loadInitialDesign() {
   store.setCurrentId(loaded.id);
   history.reset(app.state);
   updateHistoryButtons();
+  status("Saved on this device", "saved");
   await refreshDraftList();
+}
+
+/** Save once the 3D view has drawn, so the project gets a real gallery thumbnail. */
+export function refreshThumbnail() {
+  return flush();
 }
 
 export function initDrafts() {
   $("undo-design").onclick = undo;
   $("redo-design").onclick = redo;
-  $("draft-list").onchange = () => openDraft($("draft-list").value);
+  $("draft-duplicate").onclick = () =>
+    startDraft(
+      { ...cloneDesign(app.state), name: (app.state.name + " copy").slice(0, 60) },
+      "Copy made · the original is unchanged",
+    );
   $("blank").onclick = () => startDraft(blankDesign(), "New blank mug · saved on this device");
   $("preset").onclick = () => startDraft(sampleDesign(), "Sample loaded as a new design");
   $("draft-delete").onclick = deleteCurrent;

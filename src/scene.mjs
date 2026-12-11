@@ -467,6 +467,27 @@ export function camera(angle) {
   controls.update();
   render();
 }
+/** Small JPEG of the current view for the project gallery, or "" without WebGL. */
+export function thumbnail(width = 192) {
+  if (!renderer || !mug) return "";
+  try {
+    render();
+    const src = renderer.domElement,
+      c = document.createElement("canvas");
+    c.width = width;
+    c.height = Math.round((width * src.height) / Math.max(1, src.width)) || width;
+    c.getContext("2d").drawImage(src, 0, 0, c.width, c.height);
+    return c.toDataURL("image/jpeg", 0.72);
+  } catch {
+    return "";
+  }
+}
+
+/** Return to the standard three-quarter view and default zoom. */
+export function resetView() {
+  camera(0.26);
+}
+
 /** The live mug group (body, handle, pedestal, artwork, clay). Read-only for other modules. */
 export const mugGroup = () => mug;
 /** True once the artwork texture is ready (or there is no artwork). */

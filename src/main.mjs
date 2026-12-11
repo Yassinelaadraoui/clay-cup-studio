@@ -1,13 +1,14 @@
 // Entry point. Importing a module wires up its controls; boot() loads the saved project.
 import { app } from "./app.mjs";
 import { $, download, notice } from "./util.mjs";
-import { camera, redraw } from "./scene.mjs";
+import { camera, redraw, resetView } from "./scene.mjs";
+import { startTour } from "./tour.mjs";
 import { exportModel } from "./export.mjs";
 import { paintTrace, sync } from "./editor.mjs";
 import "./artwork.mjs";
 import "./print.mjs";
 import { paintClay } from "./workbench.mjs";
-import { initDrafts, loadInitialDesign } from "./drafts.mjs";
+import { initDrafts, loadInitialDesign, refreshThumbnail } from "./drafts.mjs";
 
 $("export-3d").onclick = async () => {
   const button = $("export-3d"),
@@ -26,6 +27,9 @@ $("export-3d").onclick = async () => {
   }
 };
 
+$("reset-view").onclick = resetView;
+$("tour-again").onclick = () => startTour(true);
+
 function registerServiceWorker() {
   // Service workers only run over http(s); opening index.html as a file keeps working without one.
   if (!("serviceWorker" in navigator) || !/^https?:$/.test(location.protocol)) return;
@@ -41,6 +45,9 @@ async function boot() {
   paintTrace();
   paintClay();
   registerServiceWorker();
+  startTour();
+  // The artwork texture loads asynchronously; give it a moment before taking the gallery thumbnail.
+  setTimeout(refreshThumbnail, 1500);
   document.documentElement.dataset.ready = "true";
 }
 
