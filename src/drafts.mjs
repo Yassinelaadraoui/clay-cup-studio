@@ -129,7 +129,7 @@ async function refreshDraftList() {
 }
 
 /** Start a new named draft. The previous design stays in the draft list. */
-async function startDraft(design, message) {
+export async function startDraft(design, message) {
   await flush();
   app.draftId = store.newId();
   app.selected = 0;

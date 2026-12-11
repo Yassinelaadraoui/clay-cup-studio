@@ -14,16 +14,14 @@ test("release workflow: from a blank mug to a printed guide and a GLB", async ({
   await page.click("#blank");
   await expect(page.locator(".project-card")).toHaveCount(2);
   await page.fill("#name", "Release mug");
-  await page
-    .locator("details", { hasText: "Mug size" })
-    .first()
-    .evaluate((d) => (d.open = true));
+  await page.locator("details.shape-panel").evaluate((d) => (d.open = true));
+  // Pick the shape first (it sets that shape's starting size), then type the real dimensions.
+  await page.click("[data-vessel=tapered]");
+  expect((await design(page)).vessel).toBe("tapered");
   await page.fill("#diameter", "88");
   await page.locator("#diameter").dispatchEvent("change");
   await page.fill("#height", "100");
   await page.locator("#height").dispatchEvent("change");
-  const vessel = page.locator("#vessel");
-  if (await vessel.count()) await vessel.selectOption({ index: 1 });
 
   // 2. Import a portrait with a transparent background; it wraps by default.
   const portrait = await page.evaluate(() => {
@@ -84,7 +82,7 @@ test("release workflow: from a blank mug to a printed guide and a GLB", async ({
   d = await design(page);
   expect(d.name).toBe("Release mug");
   expect([d.diameter, d.height]).toEqual([88, 100]);
-  expect(d.decal?.handleStyle ?? d.art?.[0]?.handleStyle ?? "art").toBe("art");
+  expect(d.handleStyle).toBe("art");
   const bolt = d.layers.find((p) => p.name === "Tail bolt");
   expect([bolt.mount, bolt.pin, bolt.lean]).toEqual(["point", "bottom", 60]);
 

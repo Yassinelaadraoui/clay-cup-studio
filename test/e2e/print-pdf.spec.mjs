@@ -105,7 +105,7 @@ test("a blank project with no art and no clay still prints a useful guide with n
   browser,
 }) => {
   await openFresh(page);
-  await edit(page, "delete app.state.decal; delete app.state.art; app.state.layers = [];");
+  await edit(page, "app.state.art = []; app.state.layers = [];");
   const pdf = await savePdf(page, "letter");
   const pages = await measurePdf(browser, pdf);
   checkCommon(pages, "letter");
@@ -146,10 +146,11 @@ test("a pale background-only wrap gets a visible outline and label", async ({ pa
   });
   await edit(
     page,
-    `app.state.decal = { src: arg, width: 132, height: 88, x: 0, y: 0, wrap: true }; app.state.layers = [];`,
+    `app.state.art = [{ id: "pale", name: "Pale", src: arg, iw: 300, ih: 200, width: 132, height: 88, x: 0, y: 0,
+      rotation: 0, crop: { x: 0, y: 0, w: 1, h: 1 }, hidden: false, lock: true, fill: "wrap", knockout: 0 }];
+     app.state.layers = [];`,
     src,
   );
-  await page.waitForFunction(() => globalThis.claycup.app.state.decal);
   const pdf = await savePdf(page, "a4");
   const widths = await page.$$eval("#paper .strip", (s) => s.map((x) => +x.dataset.widthMm));
   expect(widths.length).toBeGreaterThan(0);
@@ -160,16 +161,13 @@ test("a pale background-only wrap gets a visible outline and label", async ({ pa
   expect(hasRun([strip], widths[0])).toBe(true);
 });
 
-/** A straight taper: rim radius 45 mm, foot 35 mm, 90 mm tall (simulated if the vessel is not built in). */
-const TAPER = `{ surface: (() => {
-  const top = 45, foot = 35, h = 90, q = h / 2;
-  const radiusAt = (y) => foot + ((y + q) / h) * (top - foot);
-  return { kind: "tapered", height: h, top: q, bottom: -q, refRadius: 40, radiusAt,
-    circumference: 2 * Math.PI * 40, printBand: { top: q - 3, bottom: -q + 3 }, developable: true, handle: null };
-})() }`;
+/** The real library vessels (vessel.mjs): a straight-sided taper and a rounded belly. */
+const TAPER = `Object.assign(app.state, { vessel: "tapered", diameter: 90, foot: 70, height: 90 });`;
+const BELLY = `Object.assign(app.state, { vessel: "belly", diameter: 78, foot: 66, belly: 9, height: 90 });`;
 test("a tapered mug prints an exact curved (sector) transfer", async ({ page, browser }) => {
   await openFresh(page);
-  const pdf = await savePdf(page, "a4", TAPER);
+  await edit(page, TAPER);
+  const pdf = await savePdf(page, "a4");
   const shapes = await page.$$eval("#paper .strip", (s) => s.map((x) => x.dataset.shape));
   expect(shapes.length).toBeGreaterThan(0);
   expect(shapes.every((s) => s === "sector")).toBe(true);
@@ -183,12 +181,8 @@ test("a tapered mug prints an exact curved (sector) transfer", async ({ page, br
 
 test("a rounded belly never claims actual-size strips", async ({ page, browser }) => {
   await openFresh(page);
-  const belly = `{ surface: (() => {
-    const h = 90, q = h / 2, radiusAt = (y) => 38 + 6 * Math.cos((y / q) * (Math.PI / 2));
-    return { kind: "belly", height: h, top: q, bottom: -q, refRadius: 44, radiusAt,
-      circumference: 2 * Math.PI * 44, printBand: { top: q - 4, bottom: -q + 4 }, developable: false, handle: null };
-  })() }`;
-  const pdf = await savePdf(page, "a4", belly);
+  await edit(page, BELLY);
+  const pdf = await savePdf(page, "a4");
   const pages = await measurePdf(browser, pdf);
   checkCommon(pages, "a4");
   const all = pages.map((p) => p.text).join(" ");

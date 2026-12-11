@@ -11,7 +11,7 @@ test("first start shows the original sample with no errors", async ({ page }) =>
   const errors = await openFresh(page);
   const d = await design(page);
   expect(d.name).toBe("Storm Club");
-  expect(d.decal?.src).toMatch(/^data:image\/png/);
+  expect(d.art?.[0]?.src).toMatch(/^data:image\/png/);
   await expect(page.locator("#stage canvas")).toBeVisible();
   expect(errors).toEqual([]);
 });

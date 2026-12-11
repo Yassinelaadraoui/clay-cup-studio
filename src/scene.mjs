@@ -4,6 +4,8 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { app } from "./app.mjs";
 import { $, clamp, notice } from "./util.mjs";
 import { createSurface } from "./vessel.mjs";
+import { hasArtwork } from "./layers.mjs";
+import { artReady, composeWrap, onPictureLoaded, pictureFailed, processed, readyAll } from "./wrap.mjs";
 import { buildPiece } from "./pieces.mjs";
 import { material } from "./materials.mjs";
 import { tab, sync, controlsFor } from "./editor.mjs";
@@ -14,11 +16,8 @@ const fingers = new Set(),
   ray = new T.Raycaster();
 const stage = $("stage");
 let renderer, scene, cam, controls, mug, handleCurve, handleMesh;
-let decalTexture = null,
-  decalURL = "",
-  decalRequest = 0;
-/** The decoded artwork (canvas) used for textures and printing, or null while it loads. */
-export const artworkImage = () => decalTexture?.image ?? null;
+/** The composite print wrap (canvas) at print resolution, or null if there is no artwork. Kept for print.mjs. */
+export const artworkImage = () => (hasArtwork(app.state) ? buildWrap()?.image : null) ?? null;
 try {
   renderer = new T.WebGLRenderer({ antialias: true, alpha: false });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -35,8 +34,9 @@ try {
     );
   });
   renderer.domElement.addEventListener("webglcontextrestored", () => {
-    decalURL = "";
-    wrapTexture = null;
+    // Textures must be uploaded again: drop the cached ones so redraw() rebuilds them.
+    for (const slot of Object.values(wraps)) slot.key = null;
+    handleTexture = null;
     redraw();
     notice("3D view restored.");
   });
@@ -114,134 +114,85 @@ export function redraw() {
   slab.userData.role = "pedestal";
   mug.add(slab);
   app.state.layers.forEach((p, i) => buildPiece(p, i, surface).forEach((m) => mug.add(m)));
-  drawDecal();
+  drawArtwork();
   highlight();
   render();
 }
-let wrapTexture = null,
-  wrapKey = "",
-  wrapSrc = "",
-  wrapImage = null;
 /** Size (mm) of the full 360° artwork wrap: design x all the way round, by the printable band. */
 export function wrapSize() {
   const sf = surface || createSurface(app.state);
   return { width: sf.circumference, height: Math.max(1, sf.printBand.top - sf.printBand.bottom) };
 }
-export function buildWrap(d) {
-  const dims = wrapSize(),
-    key = JSON.stringify([
-      d.width,
-      d.height,
-      d.x,
-      d.y,
-      app.state.diameter,
-      app.state.height,
-      app.state.glaze,
-    ]);
-  // The artwork string can be megabytes long, so compare it by identity instead of serialising it.
-  if (wrapTexture && wrapKey === key && wrapSrc === d.src && wrapImage === decalTexture?.image)
-    return wrapTexture;
-  if (!decalTexture?.image) return null;
-  const c = document.createElement("canvas");
-  // About 300 DPI across the full circumference, so the printed wrap stays sharp.
-  c.width = Math.round(clamp((dims.width / 25.4) * 300, 1536, maxTexture()));
-  c.height = Math.max(64, Math.round((c.width * dims.height) / dims.width));
-  const g = c.getContext("2d"),
-    im = decalTexture.image,
-    sx = c.width / dims.width,
-    sy = c.height / dims.height;
-  const ow = d.width * sx,
-    oh = d.height * sy,
-    y = c.height / 2 + d.y * sy - oh / 2,
-    center = ((((0.75 + d.x / dims.width) % 1) + 1) % 1) * c.width;
-  const tap = document.createElement("canvas");
-  tap.width = tap.height = 36;
-  const q = tap.getContext("2d", { willReadFrequently: true });
-  q.drawImage(im, 0, 0, 36, 36);
-  const px = q.getImageData(0, 0, 36, 36).data;
-  const corners = [0, 35, 35 * 36, 36 * 36 - 1]
-    .map((i) => Array.from(px.subarray(i * 4, i * 4 + 4)))
-    .filter((a) => a[3] > 120);
-  const neutral = corners.length
-    ? "rgb(" +
-      [0, 1, 2].map((k) => Math.round(corners.reduce((sum, a) => sum + a[k], 0) / corners.length)).join(",") +
-      ")"
-    : app.state.glaze;
-  g.fillStyle = neutral;
-  g.fillRect(0, 0, c.width, c.height);
-  const strip = (x, ix, flip) => {
-    const cross = Math.min(c.width * 0.16, Math.max(12, (c.width - ow) / 5));
-    const ex = flip ? x - cross : x;
-    const scratch = document.createElement("canvas");
-    scratch.width = Math.ceil(cross);
-    scratch.height = Math.ceil(oh);
-    const z = scratch.getContext("2d");
-    z.drawImage(im, ix, 0, 1, im.height, 0, 0, scratch.width, scratch.height);
-    z.globalCompositeOperation = "destination-in";
-    const fade = z.createLinearGradient(0, 0, scratch.width, 0);
-    fade.addColorStop(0, flip ? "transparent" : "black");
-    fade.addColorStop(1, flip ? "black" : "transparent");
-    z.fillStyle = fade;
-    z.fillRect(0, 0, scratch.width, scratch.height);
-    g.drawImage(scratch, ex, y, cross, oh);
+/** Cache key for a composite: every layer setting, the seam and the vessel (pictures compared by identity). */
+function wrapKey(sf, px) {
+  const art = app.state.art || [];
+  return {
+    text: JSON.stringify([
+      px,
+      sf.circumference,
+      sf.printBand,
+      sf.seamX,
+      art.map((a) => ({ ...a, src: undefined, ready: !!processed(a) })),
+    ]),
+    srcs: art.map((a) => a.src),
   };
-  for (const delta of [-c.width, 0, c.width]) {
-    const x = center - ow / 2 + delta;
-    strip(x, 0, true);
-    strip(x + ow, im.width - 1, false);
-    g.drawImage(im, x, y, ow, oh);
-  }
-  wrapTexture?.dispose();
-  wrapTexture = new T.CanvasTexture(c);
-  wrapTexture.colorSpace = T.SRGBColorSpace;
-  wrapTexture.userData.glaze = neutral;
-  wrapKey = key;
-  wrapSrc = d.src;
-  wrapImage = im;
-  return wrapTexture;
 }
-export function sizeForWrap(d) {
-  const dims = wrapSize(),
-    ratio = d.width / d.height,
-    margin = 0;
-  const width = Math.min(dims.width - margin, (dims.height - margin) * ratio);
-  d.width = width;
-  d.height = width / ratio;
-  d.y = 0;
+const sameKey = (a, b) =>
+  !!a && a.text === b.text && a.srcs.length === b.srcs.length && a.srcs.every((s, i) => s === b.srcs[i]);
+const wraps = { preview: { key: null, texture: null }, print: { key: null, texture: null } };
+function wrapTexture(kind, px) {
+  const sf = surface || createSurface(app.state),
+    slot = wraps[kind],
+    key = wrapKey(sf, px);
+  if (slot.texture && sameKey(slot.key, key)) return slot.texture;
+  const { canvas, glaze } = composeWrap(app.state, sf, px);
+  slot.texture?.dispose();
+  slot.texture = new T.CanvasTexture(canvas);
+  slot.texture.colorSpace = T.SRGBColorSpace;
+  slot.texture.userData.glaze = glaze;
+  slot.key = key;
+  return slot.texture;
 }
-function drawDecal() {
-  const d = app.state.decal,
-    src = d?.src || "";
-  if (decalURL !== src) {
-    decalURL = src;
-    const ticket = ++decalRequest;
-    decalTexture?.dispose();
-    decalTexture = null;
-    if (src) {
-      const im = new Image();
-      im.onload = () => {
-        if (ticket !== decalRequest) return;
-        const c = document.createElement("canvas"),
-          w = im.naturalWidth || 480,
-          h = im.naturalHeight || 544;
-        const ratio = Math.min(1, Math.min(2048, maxTexture()) / Math.max(w, h));
-        c.width = Math.max(1, Math.round(w * ratio));
-        c.height = Math.max(1, Math.round(h * ratio));
-        c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
-        const tex = new T.CanvasTexture(c);
-        tex.colorSpace = T.SRGBColorSpace;
-        decalTexture = tex;
-        redraw();
-      };
-      im.onerror = () => {
-        if (ticket === decalRequest) notice("This artwork could not be displayed. Try a PNG or JPEG.");
-      };
-      im.src = src;
-    }
-  }
-  if (!d || !decalTexture) return;
-  const style = d.handleStyle || "match";
-  if (style === "art" && handleMesh) {
+/**
+ * The composite of every visible artwork layer over the whole printed band at about 300 DPI.
+ * The canvas (texture.image) starts at the seam (surface.seamX) and runs once round the mug.
+ * The argument is ignored (kept for older callers).
+ */
+// eslint-disable-next-line no-unused-vars
+export function buildWrap(_ignored) {
+  if (!hasArtwork(app.state)) return null;
+  const dims = wrapSize();
+  return wrapTexture("print", clamp((dims.width / 25.4) * 300, 1536, 6000));
+}
+/** The composite used by the 3D preview and the flat wrap view (lower resolution, fast to redraw). */
+export function previewWrap() {
+  return wrapTexture("preview", Math.min(2048, maxTexture()));
+}
+let pendingRedraw = 0;
+onPictureLoaded(() => {
+  cancelAnimationFrame(pendingRedraw);
+  pendingRedraw = requestAnimationFrame(() => {
+    redraw();
+    for (const fn of artListeners) fn();
+  });
+});
+const artListeners = new Set();
+/** Run fn after a picture finished loading and the mug was redrawn (e.g. to repaint the flat view). */
+export const onArtworkRedrawn = (fn) => artListeners.add(fn);
+
+let handleTexture = null;
+function handleArtCanvas() {
+  const art = (app.state.art || []).filter((a) => !a.hidden),
+    layer = art.find((a) => a.id === app.state.handleArt) || art.at(-1);
+  return layer ? processed(layer) : null;
+}
+function drawArtwork() {
+  const art = app.state.art || [];
+  for (const a of art)
+    if (!a.hidden && pictureFailed(a.src)) notice("“" + a.name + "” could not be displayed.");
+  const style = app.state.handleStyle || "match";
+  const handleArt = style === "art" && handleMesh ? handleArtCanvas() : null;
+  if (handleArt) {
     const uv = handleMesh.geometry.attributes.uv;
     for (let i = 0; i < uv.count; i++) {
       const along = uv.getX(i),
@@ -249,33 +200,39 @@ function drawDecal() {
       uv.setXY(i, 1 - around, 1 - along);
     }
     uv.needsUpdate = true;
+    if (handleTexture?.image !== handleArt) {
+      handleTexture?.dispose();
+      handleTexture = new T.CanvasTexture(handleArt);
+      handleTexture.colorSpace = T.SRGBColorSpace;
+    }
+    const tex = handleTexture;
     handleMesh.material.color.set("#ffffff");
-    handleMesh.material.map = decalTexture;
+    handleMesh.material.map = tex;
     handleMesh.material.roughness = 0.46;
     handleMesh.material.needsUpdate = true;
   }
-  const full = d.wrap === true,
-    dims = full ? wrapSize() : d,
-    map = full ? buildWrap(d) : decalTexture;
-  if (!map) return;
-  if (full && d.matchGlaze !== false) {
+  if (!hasArtwork(app.state)) return;
+  const map = previewWrap();
+  if (map.userData.glaze && app.state.matchGlaze !== false) {
     const glaze = body.material;
-    glaze.color.set(map.userData.glaze || app.state.glaze);
+    glaze.color.set(map.userData.glaze);
     glaze.roughness = 0.46;
     if (style === "match" && handleMesh) {
       handleMesh.material.color.copy(glaze.color);
       handleMesh.material.roughness = 0.46;
     }
   }
-  // Curved (non-developable) walls need vertical subdivisions so the print follows the profile.
-  const rows =
-    surface.developable && surface.radiusAt(surface.top) === surface.radiusAt(surface.bottom) ? 1 : 32;
-  const g = new T.PlaneGeometry(dims.width, dims.height, full ? 144 : 48, rows),
+  const dims = wrapSize(),
+    band = surface.printBand;
+  // Curved walls need vertical subdivisions so the print follows the profile.
+  const rows = surface.developable && surface.rimRadius === surface.footRadius ? 1 : 32;
+  const g = new T.PlaneGeometry(dims.width, dims.height, 160, rows),
     a = g.attributes.position,
-    mid = full ? (surface.printBand.top + surface.printBand.bottom) / 2 : -d.y,
+    mid = (band.top + band.bottom) / 2,
     v = new T.Vector3();
   for (let i = 0; i < a.count; i++) {
-    const theta = surface.thetaOf(a.getX(i)) + (full ? -Math.PI / 2 : surface.thetaOf(d.x));
+    // Plane x runs -w/2..w/2; texture u = 0 is the seam.
+    const theta = surface.thetaOf(surface.seamX + a.getX(i) + dims.width / 2);
     surface.point(theta, a.getY(i) + mid, 0.17, v);
     a.setXYZ(i, v.x, v.y, v.z);
   }
@@ -516,24 +473,13 @@ export function resetView() {
 
 /** The live mug group (body, handle, pedestal, artwork, clay). Read-only for other modules. */
 export const mugGroup = () => mug;
-/** True once the artwork texture is ready (or there is no artwork). */
-export const artworkReady = () => !app.state.decal || !!decalTexture;
+/** True once every visible artwork picture is decoded (or there is no artwork). */
+export const artworkReady = () => artReady(app.state);
 
-/** Make sure the artwork is decoded before printing (it loads asynchronously in the 3D view). */
+/** Make sure every artwork picture is decoded before printing (they load asynchronously). */
 export async function readyPrintArtwork() {
-  if (!app.state.decal || decalTexture?.image) return;
-  const i = new Image();
-  i.src = app.state.decal.src;
-  await i.decode();
-  if (decalTexture?.image) return;
-  const c = document.createElement("canvas");
-  c.width = i.naturalWidth || 480;
-  c.height = i.naturalHeight || 544;
-  c.getContext("2d").drawImage(i, 0, 0, c.width, c.height);
-  decalURL = i.src;
-  decalRequest++;
-  decalTexture = new T.CanvasTexture(c);
-  decalTexture.colorSpace = T.SRGBColorSpace;
+  if (artReady(app.state)) return;
+  await readyAll(app.state);
   redraw();
 }
 
