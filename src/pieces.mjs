@@ -56,7 +56,29 @@ function posePoint(a, p, surface, onHandle, xy) {
       .addScaledVector(n, a.getZ(i) + rise);
     a.setXYZ(i, v.x, v.y, v.z);
   }
-  return origin;
+  return { origin, n, spread };
+}
+
+/**
+ * The visible joint of a single-point piece: a soft collar of clay centred on the contact that
+ * reaches from just inside the wall through the full thickness of the piece, and widens as the
+ * piece tilts further out so the connection stays visible at steep angles.
+ */
+export function contactCollar(p, joint) {
+  const depth = p.depth,
+    along = depth * 0.55 + 0.45,
+    across = clamp(0.9 + depth * 0.32 + Math.sin(joint.spread) * 1.7, 1.1, 3.4);
+  const g = new T.SphereGeometry(1, 20, 12);
+  g.scale(across, across, along);
+  const m = new T.Mesh(g, material(p.color, 0.66));
+  m.quaternion.setFromUnitVectors(new T.Vector3(0, 0, 1), joint.n);
+  m.position.copy(joint.origin).addScaledVector(joint.n, depth * 0.45);
+  m.updateMatrix();
+  // Bake the pose into the vertices so exporters and checks see world coordinates.
+  g.applyMatrix4(m.matrix);
+  m.position.set(0, 0, 0);
+  m.quaternion.identity();
+  return m;
 }
 
 /**
@@ -156,11 +178,7 @@ export function buildPiece(p, index, surface) {
   mesh.userData = { role: "clay", layer: index };
   const meshes = [mesh];
   if (joint) {
-    const j = new T.Mesh(
-      new T.SphereGeometry(clamp(p.depth * 0.28, 0.64, 1.15), 16, 10),
-      material(p.color, 0.66),
-    );
-    j.position.copy(joint);
+    const j = contactCollar(p, joint);
     j.userData = { role: "join", layer: index, contact: true };
     meshes.push(j);
   }
