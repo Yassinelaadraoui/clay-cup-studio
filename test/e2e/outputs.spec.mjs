@@ -25,7 +25,7 @@ test("the print guide builds with decoded artwork", async ({ page }) => {
   await page.evaluate(() => (window.print = () => {}));
   await page.click("[data-tab=guide]");
   await page.click("#print2");
-  await expect(page.locator("#notice")).toContainText("Print guide ready");
+  await expect(page.locator("#paper[data-ready]")).toHaveCount(1);
   const images = await page.$$eval("#paper img", (imgs) => imgs.map((i) => i.complete && i.naturalWidth > 0));
   expect(images.length).toBeGreaterThan(2);
   expect(images.every(Boolean)).toBe(true);
