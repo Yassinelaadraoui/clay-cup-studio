@@ -1,13 +1,266 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f7eee7"><title>Clay Cup Studio</title><link rel="stylesheet" href="style.css?v=15"><script defer src="app.js?v=15"></script></head><body>
-<header class="top"><a class="wordmark" href="index.html">◒ &nbsp; Clay Cup Studio</a><span class="tag">THE MAKER'S TABLE</span></header>
-<main><div class="intro"><div><p class="eyebrow">YOUR LITTLE CERAMICS WORKSHOP</p><h1>From sketch to clay<span>.</span></h1><p>Build raised pieces on a mug, then take the plan to your worktable.</p></div><button id="print" class="primary">Print my clay guide ↗</button></div>
-<div class="studio"><section class="preview" aria-label="3D mug preview"><header><span class="chip">● LIVE 3D</span><span id="preview-name">Killua • Lightning Club</span></header><div id="stage" aria-label="Rotate the mug by dragging"></div><footer><span id="stage-tip">Drag onto the mug or handle · drag empty glaze to turn</span><div><button id="front">Front</button><button id="side">Handle</button><button id="back">Back</button></div></footer></section>
-<section class="editor" aria-label="Mug editor"><div class="tabs" role="group" aria-label="Editor views"><button data-tab="pieces" aria-pressed="true">01 Pieces</button><button data-tab="clay" aria-pressed="false">Clay</button><button data-tab="sketch" aria-pressed="false">02 Sketch</button><button data-tab="guide" aria-pressed="false">03 Make</button></div>
-<section id="pieces" class="panel"><label class="field">Design name<input id="name" maxlength="60"></label><div class="row"><button id="preset">Load Killua</button><button id="blank">New blank mug</button></div>
-<details><summary>Mug size and base colour</summary><div class="dimensions"><label>Diameter (mm)<input type="number" id="diameter" min="55" max="130"></label><label>Height (mm)<input type="number" id="height" min="55" max="145"></label><label>Glaze<input type="color" id="glaze"></label></div></details>
-<details open><summary>Flat printed artwork</summary><label class="upload">Choose a picture<input type="file" id="art-upload" accept="image/png,image/jpeg,image/webp"></label><div id="art-controls"><label><input type="checkbox" id="art-wrap"> Full mug wrap (360°)</label> <label id="art-glaze-row"><input type="checkbox" id="art-match-glaze"> Match rim, base and inside</label><label class="field">Handle finish<select id="handle-style"><option value="match">Match the mug</option><option value="glaze">Original glaze (contrast)</option><option value="art">Wrap artwork onto handle</option></select></label><div class="ranges"><label>Size <output id="art-size"></output><input id="art-width" type="range" min="1" max="100"></label><label>Left / right<input id="art-x" type="range" min="-140" max="140"></label><label>Up / down<input id="art-y" type="range" min="-60" max="60"></label></div><div class="row"><button id="art-fit">Refit artwork</button><button id="art-remove">Remove artwork</button></div></div></details><h2>Clay layers</h2><div id="layers"></div><div id="layer-controls" hidden><div class="edit-label"><strong id="selected-name"></strong><label>Colour <input type="color" id="color"></label></div><div class="ranges"><label>Relief <output id="depth-out"></output><input id="depth" type="range" min="0.5" max="9" step="0.5"></label><label>Size <output id="scale-out"></output><input id="scale" type="range" min="50" max="180" step="5"></label><label>Left / right <output id="x-out"></output><input id="x" type="range" min="-140" max="140"></label><label>Up / down <output id="y-out"></output><input id="y" type="range" min="-55" max="55"></label></div><div class="dimensions"><label class="field">Attachment<select id="mount"><option value="flush">Flush to surface</option><option value="point">One contact point</option></select></label></div><div id="mount-poses" hidden><label class="field">Contact on the piece<select id="pin"><option value="center">Middle</option><option value="top">Top tip</option><option value="bottom">Bottom tip / tail</option><option value="left">Left edge</option><option value="right">Right edge</option></select></label><div class="ranges"><label>Outward tilt <output id="lean-out"></output><input id="lean" type="range" min="5" max="75"></label><label>Turn <output id="turn-out"></output><input id="turn" type="range" min="0" max="359"></label></div></div><button id="remove">Remove piece</button></div>
-<div class="row"><select id="shape" aria-label="Shape to add"><option value="bolt">Lightning bolt</option><option value="star">Star</option><option value="heart">Heart</option><option value="circle">Circle</option></select><button id="add">+ Add piece</button></div></section>
-<section id="clay" class="panel" hidden><h2>Clay workbench</h2><p>Draw a closed shape or start with a lump. Pull the edges to stretch them, or pinch a spot to narrow it.</p><div class="row clay-tools" aria-label="Clay view"><button id="clay-2d-mode" aria-pressed="true">Shape</button><button id="clay-3d-mode" aria-pressed="false">3D preview</button></div><div id="clay-2d-pane"><div class="row clay-tools"><button data-clay-tool="draw">Draw</button><button data-clay-tool="stretch">Stretch</button><button data-clay-tool="pinch">Pinch</button><button data-clay-tool="smooth">Smooth</button></div><canvas id="clay-board" width="480" height="310" aria-label="Touch workbench for drawing and sculpting clay"></canvas><div class="row"><button id="clay-lump">New lump</button><button id="clay-undo">Undo</button></div></div><div id="clay-3d-pane" hidden><div id="clay-3d" aria-label="Rotatable 3D clay piece"></div><div class="row"><button id="clay-angle">Angled view</button><button id="clay-edge">Side view</button></div><small id="clay-preview-dims"></small></div><div class="ranges"><label>Clay colour <input id="clay-color" type="color" value="#cf8e78"></label><label>Thickness <output id="clay-thick-out"></output><input id="clay-thick" type="range" min="1" max="9" value="4" step=".5"></label></div><label class="field">Piece name<input id="clay-name" maxlength="40" placeholder="e.g. Little horn"></label><div class="row"><button id="clay-drop" class="primary">Drag to mug</button><button id="clay-place">Add to front</button></div><small>Drag the button onto the mug wall or handle. On a small screen, use Add to front, then drag the piece on the mug.</small></section><section id="sketch" class="panel" hidden><h2>Trace a clay piece</h2><p>Upload a sketch as a guide, or draw freehand. Draw one closed shape at a time and turn it into a raised piece.</p><label class="upload">Choose a sketch<input type="file" id="upload" accept="image/png,image/jpeg,image/webp,image/gif"></label><canvas id="trace" width="640" height="440" aria-label="Draw the outline of a clay piece"></canvas><div class="row"><button id="undo">Undo stroke</button><button id="clear-image">Remove photo</button></div><div class="row"><input id="trace-name" placeholder="e.g. Side fringe" maxlength="40" aria-label="New piece name"><button id="trace-add" class="primary" disabled>Add as clay</button></div><small>Photos stay in this tab. The traced shapes are saved in this browser.</small></section>
-<section id="guide" class="panel" hidden><h2>Worktable guide</h2><p>Use the paper plan to check the placement on your actual mug before shaping any clay.</p><div id="steps"></div><details class="export-panel"><summary>Export 3D model</summary><p>GLB keeps the artwork and editable pieces together. In Blender: File → Import → glTF 2.0.</p><div class="row"><select id="export-format" aria-label="3D export format"><option value="glb">GLB · best for Blender</option><option value="gltf">glTF · embedded text format</option><option value="obj">OBJ ZIP · with materials and textures</option><option value="stl">STL · geometry only</option></select><button id="export-3d" class="primary">Download model</button></div><small id="export-status" role="status">For a native .blend file, use Convert to Blender in the project folder after downloading a GLB.</small></details><button id="print2" class="primary">Print actual-size templates ↗</button><small>Print at 100% / Actual size. Measure the 50 mm calibration line before cutting. This is a decorative layout guide, not a food-safety or firing guide.</small></section>
-<p id="notice" role="status" class="notice">Saved on this device</p></section></div>
-<div class="banner"><span>✦</span><div><strong>Made at your pace.</strong><br> Start with the sample, or shape something entirely yours.</div></div></main><article id="paper" aria-label="Printable templates"></article><div id="clay-ghost" hidden></div></body></html>
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#f7eee7" />
+    <title>Clay Cup Studio</title>
+    <link rel="stylesheet" href="style.css?v=15" />
+    <script defer src="app.js?v=15"></script>
+  </head>
+  <body>
+    <header class="top">
+      <a class="wordmark" href="index.html">◒ &nbsp; Clay Cup Studio</a
+      ><span class="tag">THE MAKER'S TABLE</span>
+    </header>
+    <main>
+      <div class="intro">
+        <div>
+          <p class="eyebrow">YOUR LITTLE CERAMICS WORKSHOP</p>
+          <h1>From sketch to clay<span>.</span></h1>
+          <p>Build raised pieces on a mug, then take the plan to your worktable.</p>
+        </div>
+        <button id="print" class="primary">Print my clay guide ↗</button>
+      </div>
+      <div class="studio">
+        <section class="preview" aria-label="3D mug preview">
+          <header>
+            <span class="chip">● LIVE 3D</span><span id="preview-name">Killua • Lightning Club</span>
+          </header>
+          <div id="stage" aria-label="Rotate the mug by dragging"></div>
+          <footer>
+            <span id="stage-tip">Drag onto the mug or handle · drag empty glaze to turn</span>
+            <div>
+              <button id="front">Front</button><button id="side">Handle</button
+              ><button id="back">Back</button>
+            </div>
+          </footer>
+        </section>
+        <section class="editor" aria-label="Mug editor">
+          <div class="tabs" role="group" aria-label="Editor views">
+            <button data-tab="pieces" aria-pressed="true">01 Pieces</button
+            ><button data-tab="clay" aria-pressed="false">Clay</button
+            ><button data-tab="sketch" aria-pressed="false">02 Sketch</button
+            ><button data-tab="guide" aria-pressed="false">03 Make</button>
+          </div>
+          <section id="pieces" class="panel">
+            <label class="field">Design name<input id="name" maxlength="60" /></label>
+            <div class="row">
+              <button id="preset">Load Killua</button><button id="blank">New blank mug</button>
+            </div>
+            <details>
+              <summary>Mug size and base colour</summary>
+              <div class="dimensions">
+                <label>Diameter (mm)<input type="number" id="diameter" min="55" max="130" /></label
+                ><label>Height (mm)<input type="number" id="height" min="55" max="145" /></label
+                ><label>Glaze<input type="color" id="glaze" /></label>
+              </div>
+            </details>
+            <details open>
+              <summary>Flat printed artwork</summary>
+              <label class="upload"
+                >Choose a picture<input type="file" id="art-upload" accept="image/png,image/jpeg,image/webp"
+              /></label>
+              <div id="art-controls">
+                <label><input type="checkbox" id="art-wrap" /> Full mug wrap (360°)</label>
+                <label id="art-glaze-row"
+                  ><input type="checkbox" id="art-match-glaze" /> Match rim, base and inside</label
+                ><label class="field"
+                  >Handle finish<select id="handle-style">
+                    <option value="match">Match the mug</option>
+                    <option value="glaze">Original glaze (contrast)</option>
+                    <option value="art">Wrap artwork onto handle</option>
+                  </select></label
+                >
+                <div class="ranges">
+                  <label
+                    >Size <output id="art-size"></output
+                    ><input id="art-width" type="range" min="1" max="100" /></label
+                  ><label>Left / right<input id="art-x" type="range" min="-140" max="140" /></label
+                  ><label>Up / down<input id="art-y" type="range" min="-60" max="60" /></label>
+                </div>
+                <div class="row">
+                  <button id="art-fit">Refit artwork</button><button id="art-remove">Remove artwork</button>
+                </div>
+              </div>
+            </details>
+            <h2>Clay layers</h2>
+            <div id="layers"></div>
+            <div id="layer-controls" hidden>
+              <div class="edit-label">
+                <strong id="selected-name"></strong><label>Colour <input type="color" id="color" /></label>
+              </div>
+              <div class="ranges">
+                <label
+                  >Relief <output id="depth-out"></output
+                  ><input id="depth" type="range" min="0.5" max="9" step="0.5" /></label
+                ><label
+                  >Size <output id="scale-out"></output
+                  ><input id="scale" type="range" min="50" max="180" step="5" /></label
+                ><label
+                  >Left / right <output id="x-out"></output
+                  ><input id="x" type="range" min="-140" max="140" /></label
+                ><label
+                  >Up / down <output id="y-out"></output><input id="y" type="range" min="-55" max="55"
+                /></label>
+              </div>
+              <div class="dimensions">
+                <label class="field"
+                  >Attachment<select id="mount">
+                    <option value="flush">Flush to surface</option>
+                    <option value="point">One contact point</option>
+                  </select></label
+                >
+              </div>
+              <div id="mount-poses" hidden>
+                <label class="field"
+                  >Contact on the piece<select id="pin">
+                    <option value="center">Middle</option>
+                    <option value="top">Top tip</option>
+                    <option value="bottom">Bottom tip / tail</option>
+                    <option value="left">Left edge</option>
+                    <option value="right">Right edge</option>
+                  </select></label
+                >
+                <div class="ranges">
+                  <label
+                    >Outward tilt <output id="lean-out"></output
+                    ><input id="lean" type="range" min="5" max="75" /></label
+                  ><label
+                    >Turn <output id="turn-out"></output><input id="turn" type="range" min="0" max="359"
+                  /></label>
+                </div>
+              </div>
+              <button id="remove">Remove piece</button>
+            </div>
+            <div class="row">
+              <select id="shape" aria-label="Shape to add">
+                <option value="bolt">Lightning bolt</option>
+                <option value="star">Star</option>
+                <option value="heart">Heart</option>
+                <option value="circle">Circle</option></select
+              ><button id="add">+ Add piece</button>
+            </div>
+          </section>
+          <section id="clay" class="panel" hidden>
+            <h2>Clay workbench</h2>
+            <p>
+              Draw a closed shape or start with a lump. Pull the edges to stretch them, or pinch a spot to
+              narrow it.
+            </p>
+            <div class="row clay-tools" aria-label="Clay view">
+              <button id="clay-2d-mode" aria-pressed="true">Shape</button
+              ><button id="clay-3d-mode" aria-pressed="false">3D preview</button>
+            </div>
+            <div id="clay-2d-pane">
+              <div class="row clay-tools">
+                <button data-clay-tool="draw">Draw</button><button data-clay-tool="stretch">Stretch</button
+                ><button data-clay-tool="pinch">Pinch</button><button data-clay-tool="smooth">Smooth</button>
+              </div>
+              <canvas
+                id="clay-board"
+                width="480"
+                height="310"
+                aria-label="Touch workbench for drawing and sculpting clay"
+              ></canvas>
+              <div class="row">
+                <button id="clay-lump">New lump</button><button id="clay-undo">Undo</button>
+              </div>
+            </div>
+            <div id="clay-3d-pane" hidden>
+              <div id="clay-3d" aria-label="Rotatable 3D clay piece"></div>
+              <div class="row">
+                <button id="clay-angle">Angled view</button><button id="clay-edge">Side view</button>
+              </div>
+              <small id="clay-preview-dims"></small>
+            </div>
+            <div class="ranges">
+              <label>Clay colour <input id="clay-color" type="color" value="#cf8e78" /></label
+              ><label
+                >Thickness <output id="clay-thick-out"></output
+                ><input id="clay-thick" type="range" min="1" max="9" value="4" step=".5"
+              /></label>
+            </div>
+            <label class="field"
+              >Piece name<input id="clay-name" maxlength="40" placeholder="e.g. Little horn"
+            /></label>
+            <div class="row">
+              <button id="clay-drop" class="primary">Drag to mug</button
+              ><button id="clay-place">Add to front</button>
+            </div>
+            <small
+              >Drag the button onto the mug wall or handle. On a small screen, use Add to front, then drag the
+              piece on the mug.</small
+            >
+          </section>
+          <section id="sketch" class="panel" hidden>
+            <h2>Trace a clay piece</h2>
+            <p>
+              Upload a sketch as a guide, or draw freehand. Draw one closed shape at a time and turn it into a
+              raised piece.
+            </p>
+            <label class="upload"
+              >Choose a sketch<input
+                type="file"
+                id="upload"
+                accept="image/png,image/jpeg,image/webp,image/gif" /></label
+            ><canvas
+              id="trace"
+              width="640"
+              height="440"
+              aria-label="Draw the outline of a clay piece"
+            ></canvas>
+            <div class="row">
+              <button id="undo">Undo stroke</button><button id="clear-image">Remove photo</button>
+            </div>
+            <div class="row">
+              <input
+                id="trace-name"
+                placeholder="e.g. Side fringe"
+                maxlength="40"
+                aria-label="New piece name"
+              /><button id="trace-add" class="primary" disabled>Add as clay</button>
+            </div>
+            <small>Photos stay in this tab. The traced shapes are saved in this browser.</small>
+          </section>
+          <section id="guide" class="panel" hidden>
+            <h2>Worktable guide</h2>
+            <p>Use the paper plan to check the placement on your actual mug before shaping any clay.</p>
+            <div id="steps"></div>
+            <details class="export-panel">
+              <summary>Export 3D model</summary>
+              <p>GLB keeps the artwork and editable pieces together. In Blender: File → Import → glTF 2.0.</p>
+              <div class="row">
+                <select id="export-format" aria-label="3D export format">
+                  <option value="glb">GLB · best for Blender</option>
+                  <option value="gltf">glTF · embedded text format</option>
+                  <option value="obj">OBJ ZIP · with materials and textures</option>
+                  <option value="stl">STL · geometry only</option></select
+                ><button id="export-3d" class="primary">Download model</button>
+              </div>
+              <small id="export-status" role="status"
+                >For a native .blend file, use Convert to Blender in the project folder after downloading a
+                GLB.</small
+              >
+            </details>
+            <button id="print2" class="primary">Print actual-size templates ↗</button
+            ><small
+              >Print at 100% / Actual size. Measure the 50 mm calibration line before cutting. This is a
+              decorative layout guide, not a food-safety or firing guide.</small
+            >
+          </section>
+          <p id="notice" role="status" class="notice">Saved on this device</p>
+        </section>
+      </div>
+      <div class="banner">
+        <span>✦</span>
+        <div>
+          <strong>Made at your pace.</strong><br />
+          Start with the sample, or shape something entirely yours.
+        </div>
+      </div>
+    </main>
+    <article id="paper" aria-label="Printable templates"></article>
+    <div id="clay-ghost" hidden></div>
+  </body>
+</html>
