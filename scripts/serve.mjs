@@ -42,6 +42,7 @@ createServer(async (req, res) => {
   console.log("  On this PC:      http://localhost:" + port);
   for (const list of Object.values(networkInterfaces()))
     for (const a of list || [])
-      if (a.family === "IPv4" && !a.internal) console.log("  On your tablet:  http://" + a.address + ":" + port);
+      if (a.family === "IPv4" && !a.internal)
+        console.log("  On your tablet:  http://" + a.address + ":" + port);
   console.log("Keep this window open while using the tablet. Press Ctrl+C to stop.");
 });

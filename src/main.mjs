@@ -1,7 +1,8 @@
 // Entry point. Importing a module wires up its controls; boot() loads the saved project.
 import { app } from "./app.mjs";
 import { $, download, notice } from "./util.mjs";
-import { camera, exportModel, redraw } from "./scene.mjs";
+import { camera, redraw } from "./scene.mjs";
+import { exportModel } from "./export.mjs";
 import { paintTrace, sync } from "./editor.mjs";
 import "./artwork.mjs";
 import "./print.mjs";

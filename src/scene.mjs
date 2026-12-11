@@ -3,8 +3,9 @@ import * as T from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { app } from "./app.mjs";
 import { $, clamp, notice } from "./util.mjs";
-import { coords } from "./shapes.mjs";
-import { pinPoint, capAnchor } from "./geometry.mjs";
+import { createSurface } from "./vessel.mjs";
+import { buildPiece } from "./pieces.mjs";
+import { material } from "./materials.mjs";
 import { tab, sync, controlsFor } from "./editor.mjs";
 import { persist } from "./drafts.mjs";
 
@@ -69,193 +70,38 @@ function dispose(g) {
   });
   scene.remove(g);
 }
-export const material = (color, roughness = 0.48) =>
-  new T.MeshStandardMaterial({ color, roughness, side: T.DoubleSide });
-function posePoint(a, p, r, onHandle, xy) {
-  const anchor = pinPoint(p, xy),
-    n = new T.Vector3(),
-    up = new T.Vector3(),
-    right = new T.Vector3(),
-    origin = new T.Vector3(),
-    v = new T.Vector3();
-  if (onHandle) {
-    const t = clamp(p.handleT ?? 0.5, 0, 1),
-      tangent = handleCurve.getTangent(t),
-      angle = p.handleAngle ?? 0;
-    n.set(-tangent.y * Math.sin(angle), tangent.x * Math.sin(angle), Math.cos(angle));
-    up.copy(tangent).negate();
-    right.crossVectors(up, n).normalize();
-    origin.copy(handleCurve.getPoint(t)).addScaledVector(n, 4.72);
-  } else {
-    const angle = p.x / r;
-    n.set(Math.sin(angle), 0, Math.cos(angle));
-    up.set(0, 1, 0);
-    right.set(Math.cos(angle), 0, -Math.sin(angle));
-    origin.copy(n).multiplyScalar(r - 0.08);
-    origin.y = -p.y;
-  }
-  const spread = ((p.lean ?? 45) * Math.PI) / 180,
-    turn = ((p.turn ?? 0) * Math.PI) / 180,
-    cos = Math.cos(turn),
-    sin = Math.sin(turn);
-  for (let i = 0; i < a.count; i++) {
-    const dx = a.getX(i) - anchor[0],
-      dy = a.getY(i) + anchor[1];
-    const x = dx * cos - dy * sin,
-      y = dx * sin + dy * cos;
-    const rise = Math.abs(dy) * Math.sin(spread) + Math.abs(dx) * 0.13;
-    v.copy(origin)
-      .addScaledVector(right, x * Math.cos(spread * 0.2))
-      .addScaledVector(up, y * Math.cos(spread))
-      .addScaledVector(n, a.getZ(i) + rise);
-    a.setXYZ(i, v.x, v.y, v.z);
-  }
-  return origin;
-}
+export { material };
+/** The current vessel's shared surface model (see vessel.mjs). Rebuilt on every redraw. */
+export const currentSurface = () => surface;
+let surface = null,
+  body = null;
+
 export function redraw() {
   if (!scene) return;
   dispose(mug);
   mug = new T.Group();
   scene.add(mug);
-  const r = app.state.diameter / 2,
-    h = app.state.height,
-    q = h / 2;
-  const profile = [
-    [0, -q],
-    [r - 4, -q],
-    [r, -q + 2],
-    [r, q - 2],
-    [r - 0.4, q - 0.5],
-    [r - 1.5, q],
-    [r - 3.5, q],
-    [r - 4.3, q - 1],
-    [r - 4.5, -q + 6],
-    [r - 6, -q + 4],
-    [0, -q + 4],
-  ].map(([x, y]) => new T.Vector2(x, y));
-  mug.add(new T.Mesh(new T.LatheGeometry(profile, 96), material(app.state.glaze, 0.27)));
-  handleCurve = new T.CubicBezierCurve3(
-    new T.Vector3(r - 2, q * 0.54, 0),
-    new T.Vector3(r + 34, q * 0.6, 0),
-    new T.Vector3(r + 36, -q * 0.56, 0),
-    new T.Vector3(r - 2, -q * 0.56, 0),
-  );
-  handleMesh = new T.Mesh(new T.TubeGeometry(handleCurve, 42, 5, 14, false), material(app.state.glaze, 0.32));
-  mug.add(handleMesh);
-  const slab = new T.Mesh(new T.CylinderGeometry(r + 15, r + 16, 4, 80), material("#e2c9dd", 0.8));
-  slab.position.y = -q - 2.4;
-  mug.add(slab);
-  for (const p of app.state.layers) {
-    const onHandle = p.surface === "handle",
-      pointed = p.mount === "point";
-    const xy =
-      onHandle || pointed ? p.points.map(([x, y]) => [(x * p.scale) / 100, (y * p.scale) / 100]) : coords(p);
-    if (xy.length < 3) continue;
-    const path = new T.Shape();
-    for (const [i, [x, y]] of xy.entries()) i ? path.lineTo(x, -y) : path.moveTo(x, -y);
-    path.closePath();
-    const raw = new T.ExtrudeGeometry(path, {
-      depth: p.depth,
-      steps: 1,
-      bevelEnabled: false,
-      curveSegments: 1,
-    });
-    const arr = raw.attributes.position,
-      out = [];
-    function split(a, b, c, n) {
-      const dx = (p, q) =>
-        onHandle || pointed ? Math.hypot(p[0] - q[0], p[1] - q[1]) : Math.abs(p[0] - q[0]);
-      const lengths = [dx(a, b), dx(b, c), dx(c, a)];
-      const longest = Math.max(...lengths);
-      if (longest <= 6 || n === 0) {
-        out.push(...a, ...b, ...c);
-        return;
-      }
-      const j = lengths.indexOf(longest);
-      if (j === 1) {
-        split(b, c, a, n);
-        return;
-      }
-      if (j === 2) {
-        split(c, a, b, n);
-        return;
-      }
-      const m = a.map((x, i) => (x + b[i]) / 2);
-      split(a, m, c, n - 1);
-      split(m, b, c, n - 1);
-    }
-    const point = (i) => [arr.getX(i), arr.getY(i), arr.getZ(i)],
-      contact = pointed ? pinPoint(p, xy) : null;
-    for (let i = 0; i < arr.count; i += 3) {
-      const a = point(i),
-        b = point(i + 1),
-        c = point(i + 2),
-        q = contact && capAnchor(a, b, c, contact);
-      if (q) {
-        split(a, b, q, 8);
-        split(b, c, q, 8);
-        split(c, a, q, 8);
-      } else split(a, b, c, 8);
-    }
-    raw.dispose();
-    const g = new T.BufferGeometry();
-    g.setAttribute("position", new T.Float32BufferAttribute(out, 3));
-    const a = g.attributes.position;
-    let joint = null;
-    if (pointed) {
-      joint = posePoint(a, p, r, onHandle, xy);
-    } else if (onHandle) {
-      const t = clamp(p.handleT ?? 0.5, 0, 1),
-        center = handleCurve.getPoint(t),
-        tangent = handleCurve.getTangent(t);
-      const across = new T.Vector3(-tangent.y, tangent.x, 0),
-        angle = p.handleAngle ?? 0;
-      const arc = handleCurve.getLengths(),
-        length = arc.at(-1),
-        f = t * (arc.length - 1),
-        j = Math.min(Math.floor(f), arc.length - 2),
-        anchor = arc[j] + (arc[j + 1] - arc[j]) * (f - j);
-      const v = new T.Vector3(),
-        c = new T.Vector3(),
-        tangentAt = new T.Vector3();
-      for (let i = 0; i < a.count; i++) {
-        const x = a.getX(i),
-          y = a.getY(i),
-          z = a.getZ(i) + 4.7 + Math.min(0.5, p.base || 0);
-        const distance = anchor - y,
-          u = clamp(distance / length, 0, 1);
-        handleCurve.getPointAt(u, c);
-        handleCurve.getTangentAt(u, tangentAt);
-        c.addScaledVector(tangentAt, distance - clamp(distance, 0, length));
-        const twist = angle + Math.atan(x / 5.4) * 1.45;
-        v.copy(c).addScaledVector(new T.Vector3(-tangentAt.y, tangentAt.x, 0), Math.sin(twist) * z);
-        v.z += Math.cos(twist) * z;
-        a.setXYZ(i, v.x, v.y, v.z);
-      }
-    } else
-      for (let i = 0; i < a.count; i++) {
-        const x = a.getX(i),
-          y = a.getY(i),
-          z = a.getZ(i) + r + (p.base || 0) - 0.25;
-        const theta = x / r;
-        a.setXYZ(i, Math.sin(theta) * z, y, Math.cos(theta) * z);
-      }
-    g.computeVertexNormals();
-    const mesh = new T.Mesh(g, material(p.color, 0.66));
-    mesh.userData.layer = app.state.layers.indexOf(p);
-    mug.add(mesh);
-    if (joint) {
-      const j = new T.Mesh(
-        new T.SphereGeometry(clamp(p.depth * 0.28, 0.64, 1.15), 16, 10),
-        material(p.color, 0.66),
-      );
-      j.position.copy(joint);
-      j.userData.layer = mesh.userData.layer;
-      j.userData.contact = true;
-      mug.add(j);
-    }
+  surface = createSurface(app.state);
+  body = new T.Mesh(new T.LatheGeometry(surface.profile, 96), material(app.state.glaze, 0.27));
+  body.userData.role = "body";
+  mug.add(body);
+  handleMesh = null;
+  handleCurve = surface.handle?.curve ?? null;
+  if (handleCurve) {
+    handleMesh = new T.Mesh(
+      new T.TubeGeometry(handleCurve, 42, surface.handle.tubeRadius, 14, false),
+      material(app.state.glaze, 0.32),
+    );
+    handleMesh.userData.role = "handle";
+    mug.add(handleMesh);
   }
-  drawDecal(r);
+  const r = surface.radiusAt(surface.bottom);
+  const slab = new T.Mesh(new T.CylinderGeometry(r + 15, r + 16, 4, 80), material("#e2c9dd", 0.8));
+  slab.position.y = surface.bottom - 2.4;
+  slab.userData.role = "pedestal";
+  mug.add(slab);
+  app.state.layers.forEach((p, i) => buildPiece(p, i, surface).forEach((m) => mug.add(m)));
+  drawDecal();
   highlight();
   render();
 }
@@ -263,14 +109,25 @@ let wrapTexture = null,
   wrapKey = "",
   wrapSrc = "",
   wrapImage = null;
+/** Size (mm) of the full 360° artwork wrap: design x all the way round, by the printable band. */
 export function wrapSize() {
-  return { width: Math.PI * app.state.diameter, height: Math.max(1, app.state.height - 6) };
+  const sf = surface || createSurface(app.state);
+  return { width: sf.circumference, height: Math.max(1, sf.printBand.top - sf.printBand.bottom) };
 }
 export function buildWrap(d) {
   const dims = wrapSize(),
-    key = JSON.stringify([d.width, d.height, d.x, d.y, app.state.diameter, app.state.height, app.state.glaze]);
+    key = JSON.stringify([
+      d.width,
+      d.height,
+      d.x,
+      d.y,
+      app.state.diameter,
+      app.state.height,
+      app.state.glaze,
+    ]);
   // The artwork string can be megabytes long, so compare it by identity instead of serialising it.
-  if (wrapTexture && wrapKey === key && wrapSrc === d.src && wrapImage === decalTexture?.image) return wrapTexture;
+  if (wrapTexture && wrapKey === key && wrapSrc === d.src && wrapImage === decalTexture?.image)
+    return wrapTexture;
   if (!decalTexture?.image) return null;
   const c = document.createElement("canvas");
   // About 300 DPI across the full circumference, so the printed wrap stays sharp.
@@ -339,7 +196,7 @@ export function sizeForWrap(d) {
   d.height = width / ratio;
   d.y = 0;
 }
-function drawDecal(r) {
+function drawDecal() {
   const d = app.state.decal,
     src = d?.src || "";
   if (decalURL !== src) {
@@ -364,15 +221,14 @@ function drawDecal(r) {
         redraw();
       };
       im.onerror = () => {
-        if (ticket === decalRequest)
-          notice("This artwork could not be displayed. Try a PNG or JPEG.");
+        if (ticket === decalRequest) notice("This artwork could not be displayed. Try a PNG or JPEG.");
       };
       im.src = src;
     }
   }
   if (!d || !decalTexture) return;
   const style = d.handleStyle || "match";
-  if (style === "art") {
+  if (style === "art" && handleMesh) {
     const uv = handleMesh.geometry.attributes.uv;
     for (let i = 0; i < uv.count; i++) {
       const along = uv.getX(i),
@@ -390,19 +246,25 @@ function drawDecal(r) {
     map = full ? buildWrap(d) : decalTexture;
   if (!map) return;
   if (full && d.matchGlaze !== false) {
-    const surface = mug.children[0].material;
-    surface.color.set(map.userData.glaze || app.state.glaze);
-    surface.roughness = 0.46;
-    if (style === "match") {
-      handleMesh.material.color.copy(surface.color);
+    const glaze = body.material;
+    glaze.color.set(map.userData.glaze || app.state.glaze);
+    glaze.roughness = 0.46;
+    if (style === "match" && handleMesh) {
+      handleMesh.material.color.copy(glaze.color);
       handleMesh.material.roughness = 0.46;
     }
   }
-  const g = new T.PlaneGeometry(dims.width, dims.height, full ? 144 : 48, 1),
-    a = g.attributes.position;
+  // Curved (non-developable) walls need vertical subdivisions so the print follows the profile.
+  const rows =
+    surface.developable && surface.radiusAt(surface.top) === surface.radiusAt(surface.bottom) ? 1 : 32;
+  const g = new T.PlaneGeometry(dims.width, dims.height, full ? 144 : 48, rows),
+    a = g.attributes.position,
+    mid = full ? (surface.printBand.top + surface.printBand.bottom) / 2 : -d.y,
+    v = new T.Vector3();
   for (let i = 0; i < a.count; i++) {
-    const theta = a.getX(i) / r + (full ? -Math.PI / 2 : d.x / r);
-    a.setXYZ(i, Math.sin(theta) * (r + 0.17), a.getY(i) - (full ? 0 : d.y), Math.cos(theta) * (r + 0.17));
+    const theta = surface.thetaOf(a.getX(i)) + (full ? -Math.PI / 2 : surface.thetaOf(d.x));
+    surface.point(theta, a.getY(i) + mid, 0.17, v);
+    a.setXYZ(i, v.x, v.y, v.z);
   }
   g.computeVertexNormals();
   const m = new T.Mesh(
@@ -417,6 +279,7 @@ function drawDecal(r) {
       polygonOffsetFactor: -1,
     }),
   );
+  m.userData.role = "artwork";
   mug.add(m);
 }
 export function highlight() {
@@ -439,24 +302,17 @@ export function pointRay(e, el) {
   );
   return ray.ray;
 }
+/** [theta, design y (downward)] where the pointer ray meets the wall, or null. */
 export function mugPoint(e, el) {
-  const { origin: o, direction: d } = pointRay(e, el),
-    r = app.state.diameter / 2;
-  const a = d.x * d.x + d.z * d.z,
-    b = o.x * d.x + o.z * d.z,
-    c = o.x * o.x + o.z * o.z - r * r;
-  if (a < 1e-6) return null;
-  const k = b * b - a * c,
-    t = Math.max(0, (-b - Math.sqrt(Math.max(0, k))) / a);
-  const x = o.x + d.x * t,
-    z = o.z + d.z * t;
-  return [Math.atan2(x, z), -(o.y + d.y * t)];
+  const hit = surface?.intersect(pointRay(e, el));
+  return hit ? [hit.theta, -hit.y] : null;
 }
 export function handlePoint(e, el) {
+  if (!handleMesh) return null;
   pointRay(e, el);
   const tube = ray.intersectObject(handleMesh, false)[0];
   if (!tube) return null;
-  const wall = ray.intersectObject(mug.children[0], false)[0];
+  const wall = ray.intersectObject(body, false)[0];
   if (wall && wall.distance + 0.5 < tube.distance) return null;
   let t = 0.5,
     best = Infinity;
@@ -551,24 +407,23 @@ function installPicking(el) {
       drag.moved = true;
       if (p.surface === "handle") {
         pointRay(e, el);
-        if (!ray.intersectObject(mug.children[0], false).length) return;
+        if (!ray.intersectObject(body, false).length) return;
         delete p.surface;
         delete p.handleT;
         delete p.handleAngle;
         if (drag.original.surface === "handle") {
-          drag.bodyAgain = { angle: hit[0], v: hit[1], x: (hit[0] * app.state.diameter) / 2, y: hit[1] };
+          drag.bodyAgain = { angle: hit[0], v: hit[1], x: surface.xOf(hit[0]), y: hit[1] };
         }
       }
       const anchor = drag.bodyAgain || drag,
-        r = app.state.diameter / 2,
-        period = 2 * Math.PI * r,
+        period = surface.circumference,
         rad = hit[0] - anchor.angle;
       const ys = p.points.map((q) => (q[1] * p.scale) / 100);
-      let offset = anchor.x + Math.atan2(Math.sin(rad), Math.cos(rad)) * r;
+      let offset = anchor.x + surface.xOf(Math.atan2(Math.sin(rad), Math.cos(rad)));
       offset = ((((offset + period / 2) % period) + period) % period) - period / 2;
-      const lim = app.state.height / 2 - 2,
-        low = -lim - Math.min(...ys),
-        high = lim - Math.max(...ys);
+      // Keep the piece between the foot and the rim (p.y is measured downwards).
+      const low = -(surface.top - 2) - Math.min(...ys),
+        high = -(surface.bottom + 2) - Math.max(...ys);
       p.x = Math.round(offset);
       p.y = Math.round(low <= high ? clamp(anchor.y + hit[1] - anchor.v, low, high) : (low + high) / 2);
       controlsFor(p);
@@ -612,49 +467,10 @@ export function camera(angle) {
   controls.update();
   render();
 }
-function createExportModel(format) {
-  if (!mug) throw new Error("Open the 3D preview before exporting.");
-  const root = new T.Group();
-  root.name = app.state.name || "Clay Cup Studio";
-  root.userData = {
-    application: "Clay Cup Studio",
-    units: format === "glb" || format === "gltf" ? "metres" : "millimetres",
-    source: "Design preview; not certified for fabrication",
-  };
-  mug.children.forEach((node, i) => {
-    if (!node.isMesh || i === 2) return;
-    const clay = typeof node.userData.layer === "number";
-    if (format === "stl" && i > 2 && !clay) return;
-    const copy = node.clone();
-    copy.material = node.material.clone();
-    copy.material.emissive?.setHex(0);
-    copy.material.emissiveIntensity = 0;
-    copy.name =
-      i === 0
-        ? "Mug body"
-        : i === 1
-          ? "Mug handle"
-          : clay
-            ? (app.state.layers[node.userData.layer]?.name || "Clay piece") +
-              (node.userData.contact ? " (contact join)" : "")
-            : "Printed artwork";
-    root.add(copy);
-  });
-  if (!root.children.length) throw new Error("No mug geometry was found.");
-  return root;
-}
-/** Build the export copy of the mug and encode it. Lazy-loads the exporters. */
-export async function exportModel(format) {
-  if (app.state.decal && !decalTexture && format !== "stl")
-    throw new Error("Artwork is still loading. Try again in a moment.");
-  const root = createExportModel(format);
-  try {
-    const { exportScene3D } = await import("./export3d.mjs");
-    return await exportScene3D(root, format, app.state.name);
-  } finally {
-    root.traverse((o) => o.material?.dispose());
-  }
-}
+/** The live mug group (body, handle, pedestal, artwork, clay). Read-only for other modules. */
+export const mugGroup = () => mug;
+/** True once the artwork texture is ready (or there is no artwork). */
+export const artworkReady = () => !app.state.decal || !!decalTexture;
 
 /** Make sure the artwork is decoded before printing (it loads asynchronously in the 3D view). */
 export async function readyPrintArtwork() {
@@ -683,12 +499,12 @@ export function dropSpot(e) {
   const h = handlePoint(e, el);
   if (h) return { surface: "handle", handleT: h.t, handleAngle: h.angle };
   pointRay(e, el);
-  if (!ray.intersectObject(mug.children[0], false).length) return null;
+  if (!ray.intersectObject(body, false).length) return null;
   const q = mugPoint(e, el);
   return q
     ? {
-        x: Math.round((q[0] * app.state.diameter) / 2),
-        y: Math.round(clamp(q[1], -app.state.height / 2 + 5, app.state.height / 2 - 5)),
+        x: Math.round(surface.xOf(q[0])),
+        y: Math.round(clamp(q[1], -(surface.top - 5), -(surface.bottom + 5))),
       }
     : null;
 }

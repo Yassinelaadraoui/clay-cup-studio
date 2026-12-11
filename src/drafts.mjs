@@ -8,7 +8,6 @@ import { blankDesign, sampleDesign } from "./samples.mjs";
 import { sync } from "./editor.mjs";
 import { camera, redraw } from "./scene.mjs";
 
-/* global __APP_VERSION__ */
 export const VERSION = typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "dev";
 const SAVE_DELAY = 300;
 const history = createHistory({ clone: cloneDesign, same: sameDesign });

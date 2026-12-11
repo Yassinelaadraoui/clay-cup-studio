@@ -46,8 +46,7 @@ function printWrap(d, paper) {
   );
   const n = Math.ceil(dims.width / 170);
   for (let i = 0; i < n; i++) {
-    const start = (dims.width * i) / n,
-      width = dims.width / n,
+    const width = dims.width / n,
       group = document.createElement("section");
     group.className = "plan";
     paper.append(group);
@@ -157,7 +156,6 @@ export function buildPrintPlan() {
     paper.append(section);
     section.append(txt("h2", "Handle placement · schematic"));
     const map = svg("svg", { width: "58mm", height: "43mm", viewBox: "0 -36 64 72" }, section),
-      r = app.state.diameter / 2,
       q = app.state.height / 2;
     svg(
       "path",
@@ -169,7 +167,7 @@ export function buildPrintPlan() {
       },
       map,
     );
-    handleParts.forEach((p, i) => {
+    handleParts.forEach((p) => {
       const t = clamp(p.handleT ?? 0.5, 0, 1),
         s = 1 - t,
         x = 8 * s * s * s + 44 * 3 * s * s * t + 46 * 3 * s * t * t + 8 * t * t * t,

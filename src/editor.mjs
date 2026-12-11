@@ -147,7 +147,9 @@ export function tab(name) {
   for (const id of PANELS) $(id).hidden = id !== name;
   // Sketch tracing lives under the Sculpt clay step.
   const step = name === "sketch" ? "clay" : name;
-  document.querySelectorAll("[data-tab]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.tab === step)));
+  document
+    .querySelectorAll("[data-tab]")
+    .forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.tab === step)));
   if (name === "sketch") paintTrace();
   if (name === "clay") paintClay();
   if (name === "guide") guide();

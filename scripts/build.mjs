@@ -13,7 +13,9 @@ try {
   commit = execSync("git rev-parse --short HEAD", { cwd: root, stdio: ["ignore", "pipe", "ignore"] })
     .toString()
     .trim();
-} catch {}
+} catch {
+  // not a git checkout
+}
 const version = pkg.version + (commit ? "+" + commit : "");
 const out = root + "dist/";
 
@@ -40,7 +42,17 @@ writeFileSync(
   html.replace('href="style.css"', `href="style.css?v=${v}"`).replace('src="app.js"', `src="app.js?v=${v}"`),
 );
 
-const assets = ["./", "index.html", "app.js", "style.css", "manifest.webmanifest", "icons/icon.svg", "icons/icon-180.png", "icons/icon-192.png", "icons/icon-512.png"];
+const assets = [
+  "./",
+  "index.html",
+  "app.js",
+  "style.css",
+  "manifest.webmanifest",
+  "icons/icon.svg",
+  "icons/icon-180.png",
+  "icons/icon-192.png",
+  "icons/icon-512.png",
+];
 writeFileSync(
   out + "sw.js",
   readFileSync(root + "src/sw.template.js", "utf8")
