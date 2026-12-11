@@ -10,6 +10,7 @@ export const LIMITS = Object.freeze({
   lean: [5, 75],
   turn: [0, 359],
   layers: 36,
+  tray: 24,
   points: 700,
   name: 60,
 });
@@ -17,7 +18,8 @@ export const DEFAULTS = Object.freeze({ name: "Untitled mug", diameter: 84, heig
 export const FILE_FORMAT = "clay-cup-studio";
 export const FILE_VERSION = 1;
 
-const PINS = ["center", "top", "bottom", "left", "right"];
+// "picked" = a contact point chosen by tapping the piece; its position is pinAt (outline units, unscaled).
+export const PINS = ["center", "top", "bottom", "left", "right", "picked"];
 const HANDLE_STYLES = ["match", "glaze", "art"];
 const IMAGE_SRC = /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=\s]+$/;
 
@@ -64,10 +66,32 @@ export function normalizeLayer(p) {
   if (p.mount === "point") {
     layer.mount = "point";
     layer.pin = PINS.includes(p.pin) ? p.pin : "center";
+    if (layer.pin === "picked") {
+      if (Array.isArray(p.pinAt) && finite(p.pinAt[0]) && finite(p.pinAt[1]))
+        layer.pinAt = [p.pinAt[0], p.pinAt[1]];
+      else layer.pin = "center";
+    }
     layer.lean = within(p.lean, LIMITS.lean, 45);
     layer.turn = within(p.turn, LIMITS.turn, 0);
   } else if (p.mount === "flush") layer.mount = "flush";
   return layer;
+}
+
+/**
+ * A piece waiting in the clay tray (not yet on the mug). Points are workbench millimetres:
+ * x 0..96, y 0..62 on the board, so a tray piece reopens exactly where it was shaped.
+ */
+export function normalizeTrayPiece(t, i = 0) {
+  if (!t || typeof t !== "object") return null;
+  const points = normalizePoints(t.points);
+  if (!points) return null;
+  return {
+    id: typeof t.id === "string" && /^[\w-]{1,40}$/.test(t.id) ? t.id : "clay-" + i,
+    name: text(t.name, "Clay piece"),
+    color: color(t.color, "#cf8e78"),
+    depth: within(t.depth, [1, 9], 4),
+    points: points.map(([x, y]) => [Math.max(0, Math.min(96, x)), Math.max(0, Math.min(62, y))]),
+  };
 }
 
 export function normalizeDecal(d) {
@@ -99,6 +123,17 @@ export function normalizeDesign(raw) {
   };
   const decal = normalizeDecal(s.decal);
   if (decal) design.decal = decal;
+  const tray = (Array.isArray(s.tray) ? s.tray : [])
+    .map(normalizeTrayPiece)
+    .filter(Boolean)
+    .slice(0, LIMITS.tray);
+  // Ids must be unique so the tray can tell its pieces apart.
+  const ids = new Set();
+  for (const [i, t] of tray.entries()) {
+    if (ids.has(t.id)) t.id = "clay-" + i + "-" + ids.size;
+    ids.add(t.id);
+  }
+  if (tray.length) design.tray = tray;
   return design;
 }
 
@@ -110,7 +145,12 @@ export function cloneDesign(s) {
   return {
     ...s,
     decal: s.decal ? { ...s.decal } : undefined,
-    layers: s.layers.map((p) => ({ ...p, points: p.points.map((q) => [...q]) })),
+    layers: s.layers.map((p) => ({
+      ...p,
+      points: p.points.map((q) => [...q]),
+      ...(p.pinAt ? { pinAt: [...p.pinAt] } : {}),
+    })),
+    ...(s.tray ? { tray: s.tray.map((t) => ({ ...t, points: t.points.map((q) => [...q]) })) } : {}),
   };
 }
 

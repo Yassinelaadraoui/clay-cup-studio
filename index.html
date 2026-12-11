@@ -151,6 +151,21 @@
                     <option value="right">Right edge</option>
                   </select></label
                 >
+                <!-- workstream: clay -->
+                <div class="pin-picker">
+                  <canvas
+                    id="pin-pad"
+                    width="240"
+                    height="160"
+                    tabindex="0"
+                    aria-label="Contact point on the piece. Tap the piece, or use the arrow keys, to choose where it touches the mug."
+                  ></canvas>
+                  <small id="pin-help"
+                    >Tap where the piece should touch the mug. Dots are the tip, tail, sides and
+                    middle.</small
+                  >
+                </div>
+                <!-- /workstream: clay -->
                 <div class="ranges">
                   <label
                     >Outward tilt <output id="lean-out"></output
@@ -160,6 +175,9 @@
                   /></label>
                 </div>
               </div>
+              <!-- workstream: clay -->
+              <div id="clay-checks" class="clay-checks" role="status" aria-live="polite" hidden></div>
+              <!-- /workstream: clay -->
               <button id="remove">Remove piece</button>
             </div>
             <div class="row">
@@ -194,7 +212,7 @@
                 aria-label="Touch workbench for drawing and sculpting clay"
               ></canvas>
               <div class="row">
-                <button id="clay-lump">New lump</button><button id="clay-undo">Undo</button>
+                <button id="clay-undo">Undo</button><output id="clay-size" class="clay-size"></output>
               </div>
             </div>
             <div id="clay-3d-pane" hidden>
@@ -218,9 +236,29 @@
               <button id="clay-drop" class="primary">Drag to mug</button
               ><button id="clay-place">Add to front</button>
             </div>
+            <!-- workstream: clay -->
+            <div class="tray-head">
+              <h3>Clay tray</h3>
+              <small id="tray-count"></small>
+            </div>
+            <div
+              id="clay-tray"
+              class="clay-tray"
+              role="listbox"
+              aria-label="Clay pieces in the tray. Tap to shape one, or drag it onto the mug."
+            ></div>
+            <div class="row wrap tray-actions">
+              <button id="clay-lump">New lump</button><button id="tray-duplicate">Duplicate</button
+              ><button id="tray-mirror">Mirror</button
+              ><button id="tray-rotate-left" aria-label="Rotate 15 degrees left">⟲ 15°</button
+              ><button id="tray-rotate-right" aria-label="Rotate 15 degrees right">⟳ 15°</button
+              ><button id="tray-remove">Remove from tray</button>
+            </div>
+            <!-- /workstream: clay -->
             <small
-              >Drag the button onto the mug wall or handle. On a small screen, use Add to front, then drag the
-              piece on the mug.</small
+              >Drag the button, or a piece in the tray, onto the mug wall or handle. On a small screen, use
+              Add to front, then drag the piece on the mug. Pieces are flat clay of an even thickness (a
+              silhouette in relief), not freeform 3D sculpting.</small
             >
           </section>
           <section id="sketch" class="panel" hidden>
@@ -250,7 +288,9 @@
                 placeholder="e.g. Side fringe"
                 maxlength="40"
                 aria-label="New piece name"
-              /><button id="trace-add" class="primary" disabled>Add as clay</button>
+              /><button id="trace-add" class="primary" disabled>Add as clay</button
+              ><!-- workstream: clay --><button id="trace-tray" disabled>Put in clay tray</button
+              ><!-- /workstream: clay -->
             </div>
             <small>Photos stay in this tab. The traced shapes are saved in this browser.</small>
           </section>

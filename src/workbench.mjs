@@ -1,53 +1,280 @@
-// Clay workbench: draw and shape a flat outline, preview it in 3D, then place it on the mug.
+// Clay workbench and clay tray: shape flat clay outlines, keep several of them in a tray that is
+// saved with the project, preview one in 3D, and drag the actual shape onto the mug.
+// The bench edits the active tray piece; every finished stroke is written back to
+// app.state.tray and saved (so project undo / redo, files and backups include the tray).
 import * as T from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { $, clamp, notice } from "./util.mjs";
+import { app } from "./app.mjs";
+import { $, clamp, notice, txt } from "./util.mjs";
 import { piece } from "./shapes.mjs";
+import { LIMITS } from "./draft.mjs";
 import { dropSpot, material } from "./scene.mjs";
 import { add, tab } from "./editor.mjs";
+import { persist } from "./drafts.mjs";
+import {
+  BOARD,
+  fromLegacyBench,
+  lump as lumpMM,
+  mirrorOutline,
+  newTrayId,
+  onBoard,
+  outlineArea,
+  outlineSize,
+  rotateOutline,
+  toPiecePoints,
+} from "./tray.mjs";
+import { refreshMount } from "./mount.mjs";
 
 const stage = $("stage");
 const bench = $("clay-board"),
   bc = bench.getContext("2d"),
   BW = 480,
   BH = 310,
-  PX = 5;
+  PX = BW / BOARD.width;
 let clay = [],
   clayUndo = [],
   clayTool = "stretch",
   clayPress = null,
-  clayDrag = null;
+  clayDrag = null,
+  activeId = null,
+  migrated = false;
+const toPx = (pts) => pts.map(([x, y]) => [x * PX, y * PX]);
+const toMM = (pts) => pts.map(([x, y]) => onBoard([x / PX, y / PX]));
 function lump() {
-  return Array.from({ length: 72 }, (_, i) => {
-    const a = (i * Math.PI) / 36,
-      r = 70 + 5 * Math.cos(a * 3) + 3 * Math.sin(a * 5);
-    return [240 + Math.cos(a) * r, 151 + Math.sin(a) * r * 0.68];
-  });
+  return toPx(lumpMM());
 }
-try {
-  const draft = JSON.parse(localStorage.getItem("clay-bench-v1"));
-  if (Array.isArray(draft?.points)) {
-    clay = draft.points;
-    $("clay-color").value = draft.color || "#cf8e78";
-    $("clay-thick").value = draft.thickness || 4;
-    $("clay-name").value = draft.name || "";
-  } else clay = lump();
-} catch {
-  clay = lump();
+clay = lump();
+const tray = () => app.state?.tray ?? [];
+const active = () => tray().find((t) => t.id === activeId) ?? null;
+
+/** Copy a tray piece onto the bench. */
+function loadPiece(t) {
+  activeId = t?.id ?? null;
+  if (!t) return;
+  clay = toPx(t.points);
+  $("clay-color").value = t.color;
+  $("clay-thick").value = t.depth;
+  $("clay-name").value = t.name === "Clay piece" ? "" : t.name;
 }
-function storeClay() {
+const benchRecord = () => ({
+  name: $("clay-name").value.trim() || "Clay piece",
+  color: $("clay-color").value,
+  depth: Number($("clay-thick").value),
+  points: toMM(clay),
+});
+const sameRecord = (t, r) =>
+  t.name === r.name &&
+  t.color === r.color &&
+  t.depth === r.depth &&
+  JSON.stringify(t.points) === JSON.stringify(r.points);
+
+/**
+ * Write the bench into the tray (adding it if the tray has no active piece yet) and save.
+ * Returns false if the tray is full.
+ */
+function commit(message = "Clay tray saved") {
+  if (!app.state || clay.length < 3) return false;
+  const r = benchRecord();
+  let t = active();
+  if (t && sameRecord(t, r)) return true;
+  if (!t) {
+    if (tray().length >= LIMITS.tray) {
+      notice("The clay tray holds " + LIMITS.tray + " pieces. Remove one to add another.");
+      return false;
+    }
+    t = { id: newTrayId() };
+    app.state.tray = [...tray(), t];
+    activeId = t.id;
+  }
+  Object.assign(t, r);
+  renderTray();
+  persist(message);
+  return true;
+}
+
+/** Put a new outline (workbench mm) in the tray and make it the piece on the bench. */
+export function addToTray(points, name = "Clay piece", color = $("clay-color").value, depth = 4) {
+  if (tray().length >= LIMITS.tray) {
+    notice("The clay tray holds " + LIMITS.tray + " pieces. Remove one to add another.");
+    return false;
+  }
+  const t = { id: newTrayId(), name, color, depth, points: points.map(onBoard) };
+  app.state.tray = [...tray(), t];
+  clayUndo = [];
+  loadPiece(t);
+  renderTray();
+  paintClay();
+  persist("Added to the clay tray");
+  return true;
+}
+
+/** Move the version 1 single workbench outline into the tray once. The old copy is kept. */
+function migrateLegacyBench() {
+  if (migrated) return;
+  migrated = true;
   try {
-    localStorage.setItem(
-      "clay-bench-v1",
-      JSON.stringify({
-        points: clay,
-        color: $("clay-color").value,
-        thickness: $("clay-thick").value,
-        name: $("clay-name").value,
-      }),
-    );
-  } catch {}
+    const old = localStorage.getItem("clay-bench-v1");
+    if (!old || localStorage.getItem("clay-bench-v1-migrated")) return;
+    const t = fromLegacyBench(JSON.parse(old));
+    localStorage.setItem("clay-bench-v1-migrated", new Date().toISOString());
+    if (!t || tray().some((x) => JSON.stringify(x.points) === JSON.stringify(t.points))) return;
+    if (tray().length >= LIMITS.tray) return;
+    app.state.tray = [...tray(), t];
+    activeId = t.id;
+    persist("Your workbench clay is now in the clay tray");
+  } catch {
+    // storage unavailable or an unreadable old draft: nothing to move
+  }
 }
+
+/** Called whenever the design is (re)loaded or synced: keep the bench and tray in step. */
+export function syncClay() {
+  if (!app.state) return;
+  migrateLegacyBench();
+  const list = tray();
+  const t = active() ?? list[0] ?? null;
+  if (t && (t.id !== activeId || !sameRecord(t, benchRecord()))) {
+    clayUndo = [];
+    loadPiece(t);
+  } else if (!t && activeId) {
+    activeId = null;
+    clay = lump();
+    clayUndo = [];
+  }
+  renderTray();
+  if (!$("clay").hidden) paintClay();
+  refreshMount();
+}
+
+function drawOutline(ctx, pts, color, w, h, pad = 4) {
+  if (pts.length < 3) return;
+  const xs = pts.map((q) => q[0]),
+    ys = pts.map((q) => q[1]),
+    l = Math.min(...xs),
+    t = Math.min(...ys),
+    k = Math.min(
+      (w - pad * 2) / Math.max(1e-6, Math.max(...xs) - l),
+      (h - pad * 2) / Math.max(1e-6, Math.max(...ys) - t),
+    ),
+    ox = (w - (Math.max(...xs) - l) * k) / 2,
+    oy = (h - (Math.max(...ys) - t) * k) / 2;
+  ctx.beginPath();
+  pts.forEach(([x, y], i) => ctx[i ? "lineTo" : "moveTo"]((x - l) * k + ox, (y - t) * k + oy));
+  ctx.closePath();
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.strokeStyle = "#80594ecc";
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+}
+
+function paintThumb(b, t) {
+  const size = outlineSize(t.points),
+    c = b.querySelector("canvas"),
+    key = JSON.stringify([t.name, t.color, t.points]);
+  b.title = t.name + " · " + Math.round(size.width) + " × " + Math.round(size.height) + " mm";
+  b.setAttribute("aria-selected", String(t.id === activeId));
+  if (b.dataset.key === key) return;
+  b.dataset.key = key;
+  const ctx = c.getContext("2d");
+  ctx.clearRect(0, 0, c.width, c.height);
+  drawOutline(ctx, toPx(t.points), t.color, c.width, c.height, 8);
+  b.querySelector("span").textContent = t.name;
+}
+
+/** Draw the tray. Buttons are reused while the same pieces are in it, so a drag in progress survives. */
+function renderTray() {
+  const box = $("clay-tray"),
+    list = tray(),
+    ids = list.map((t) => t.id).join("|");
+  $("tray-count").textContent = list.length ? list.length + " of " + LIMITS.tray : "";
+  if (box.dataset.ids !== ids || !list.length) {
+    box.dataset.ids = ids;
+    box.replaceChildren();
+    if (!list.length) {
+      const empty = txt("small", "Your shaped pieces wait here. Shape the lump above, or tap New lump.");
+      empty.className = "tray-empty";
+      box.append(empty);
+    }
+    for (const t of list) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "tray-piece";
+      b.setAttribute("role", "option");
+      b.dataset.id = t.id;
+      const c = document.createElement("canvas");
+      c.width = 144;
+      c.height = 96;
+      b.append(c, txt("span", t.name));
+      installTrayDrag(b, t.id);
+      box.append(b);
+    }
+  }
+  list.forEach((t, i) => paintThumb(box.children[i], t));
+  const has = !!active();
+  $("tray-duplicate").disabled = $("tray-remove").disabled = !has;
+}
+
+function selectTray(t) {
+  if (t.id === activeId) return;
+  commit();
+  clayUndo = [];
+  loadPiece(t);
+  renderTray();
+  paintClay();
+}
+
+function installTrayDrag(b, id) {
+  let start = null;
+  const piece = () => tray().find((x) => x.id === id);
+  b.onpointerdown = (e) => {
+    if (e.button !== 0) return;
+    b.setPointerCapture(e.pointerId);
+    start = { id: e.pointerId, x: e.clientX, y: e.clientY, dragging: false };
+  };
+  b.onpointermove = (e) => {
+    if (start?.id !== e.pointerId) return;
+    if (!start.dragging && Math.hypot(e.clientX - start.x, e.clientY - start.y) < 8) return;
+    if (!start.dragging && piece()) selectTray(piece());
+    start.dragging = true;
+    dragGlow(e);
+  };
+  b.onpointerup = (e) => {
+    if (start?.id !== e.pointerId) return;
+    const dragging = start.dragging;
+    start = null;
+    if (!dragging) {
+      if (piece()) selectTray(piece());
+      return;
+    }
+    endDrag(e);
+  };
+  b.onpointercancel = () => {
+    start = null;
+    cancelDrag();
+  };
+  b.onkeydown = (e) => {
+    const list = tray(),
+      i = list.indexOf(piece());
+    const next =
+      e.key === "ArrowRight" || e.key === "ArrowDown"
+        ? 1
+        : e.key === "ArrowLeft" || e.key === "ArrowUp"
+          ? -1
+          : 0;
+    if (!next || !list[i + next]) return;
+    e.preventDefault();
+    selectTray(list[i + next]);
+    $("clay-tray")
+      .querySelector(`[data-id="${CSS.escape(list[i + next].id)}"]`)
+      ?.focus();
+  };
+  b.onclick = (e) => {
+    // Keyboard activation (Enter / Space); pointer taps are handled on pointerup.
+    if (e.detail === 0 && piece()) selectTray(piece());
+  };
+}
+
 function checkpoint() {
   clayUndo.push(clay.map((q) => [...q]));
   if (clayUndo.length > 24) clayUndo.shift();
@@ -58,6 +285,11 @@ function setClayTool(k) {
     .querySelectorAll("[data-clay-tool]")
     .forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.clayTool === k)));
   bench.style.cursor = k === "stretch" ? "grab" : "crosshair";
+}
+function sizeText(pts = toMM(clay)) {
+  if (pts.length < 3) return "";
+  const s = outlineSize(pts);
+  return Math.round(s.width) + " × " + Math.round(s.height) + " mm · " + $("clay-thick").value + " mm thick";
 }
 export function paintClay() {
   bc.clearRect(0, 0, BW, BH);
@@ -106,6 +338,7 @@ export function paintClay() {
   $("clay-undo").disabled = clayUndo.length === 0;
   $("clay-drop").disabled = $("clay-place").disabled = clay.length < 3;
   $("clay-thick-out").textContent = $("clay-thick").value + " mm";
+  $("clay-size").textContent = sizeText();
   if (!document.getElementById("clay-3d-pane").hidden) showClay3D();
 }
 function benchXY(e) {
@@ -179,54 +412,82 @@ function endClay(e) {
     else clay = clayUndo.pop() || clay;
   }
   clayPress = null;
-  storeClay();
   paintClay();
+  commit();
 }
 bench.onpointerup = bench.onpointercancel = endClay;
 document
   .querySelectorAll("[data-clay-tool]")
   .forEach((b) => (b.onclick = () => setClayTool(b.dataset.clayTool)));
 $("clay-lump").onclick = () => {
-  checkpoint();
-  clay = lump();
-  setClayTool("stretch");
-  storeClay();
-  paintClay();
+  commit();
+  if (addToTray(lumpMM(), "Clay piece", $("clay-color").value, Number($("clay-thick").value) || 4)) {
+    $("clay-name").value = "";
+    setClayTool("stretch");
+  }
 };
 $("clay-undo").onclick = () => {
   if (clayUndo.length) {
     clay = clayUndo.pop();
-    storeClay();
     paintClay();
+    commit("Undone · clay tray saved");
   }
 };
-for (const k of ["clay-color", "clay-thick", "clay-name"])
-  $(k).oninput = () => {
-    storeClay();
-    paintClay();
-  };
+for (const k of ["clay-color", "clay-thick", "clay-name"]) {
+  $(k).oninput = () => paintClay();
+  $(k).onchange = () => commit();
+}
+function reshape(fn, message) {
+  if (clay.length < 3) return;
+  checkpoint();
+  clay = toPx(fn(toMM(clay)).map(onBoard));
+  paintClay();
+  commit(message);
+}
+$("tray-mirror").onclick = () => reshape(mirrorOutline, "Mirrored · clay tray saved");
+$("tray-rotate-left").onclick = () => reshape((p) => rotateOutline(p, -15), "Rotated · clay tray saved");
+$("tray-rotate-right").onclick = () => reshape((p) => rotateOutline(p, 15), "Rotated · clay tray saved");
+$("tray-duplicate").onclick = () => {
+  if (!commit()) return;
+  const t = active();
+  if (t)
+    addToTray(
+      t.points.map(([x, y]) => [x + 3, y + 3]),
+      (t.name + " copy").slice(0, 60),
+      t.color,
+      t.depth,
+    );
+};
+$("tray-remove").onclick = () => {
+  const t = active();
+  if (!t || !confirm("Remove “" + t.name + "” from the clay tray? You can undo this.")) return;
+  const list = tray(),
+    i = list.indexOf(t),
+    rest = list.filter((x) => x !== t);
+  if (rest.length) app.state.tray = rest;
+  else delete app.state.tray;
+  activeId = null;
+  clayUndo = [];
+  const next = rest[Math.min(i, rest.length - 1)];
+  if (next) loadPiece(next);
+  else clay = lump();
+  renderTray();
+  paintClay();
+  persist("Removed from the clay tray · you can undo this");
+};
 function benchPiece() {
   if (clay.length < 3) return null;
-  const area =
-    Math.abs(
-      clay.reduce((sum, [x, y], i) => {
-        const [a, b] = clay[(i + 1) % clay.length];
-        return sum + x * b - y * a;
-      }, 0),
-    ) / 2;
-  if (area < 90) return null;
-  const xs = clay.map((a) => a[0]),
-    ys = clay.map((a) => a[1]),
-    cx = (Math.min(...xs) + Math.max(...xs)) / 2,
-    cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+  const mm = toMM(clay);
+  if (outlineArea(mm) < 3.6) return null;
   return piece(
     $("clay-name").value.trim() || "Hand-shaped clay",
     $("clay-color").value,
     Number($("clay-thick").value),
-    clay.map(([x, y]) => [(x - cx) / PX, (y - cy) / PX]),
+    toPiecePoints(mm),
   );
 }
 function addBench(spot = {}) {
+  commit();
   const p = benchPiece();
   if (!p) {
     notice("Draw a larger closed shape to place it.");
@@ -244,10 +505,31 @@ function dragGlow(e) {
   const hit = dropSpot(e);
   stage.classList.toggle("clay-target", !!hit);
   const ghost = $("clay-ghost");
+  if (ghost.hidden) {
+    // Show the actual outline under the finger, at roughly its size on the mug.
+    const s = outlineSize(toMM(clay)),
+      k = clamp(56 / Math.max(s.width, s.height, 1), 1.2, 3.2),
+      c = document.createElement("canvas");
+    c.width = Math.max(16, s.width * k + 8);
+    c.height = Math.max(16, s.height * k + 8);
+    drawOutline(c.getContext("2d"), clay, $("clay-color").value, c.width, c.height, 4);
+    ghost.replaceChildren(c);
+    ghost.classList.add("shape");
+  }
   ghost.hidden = false;
   ghost.style.left = e.clientX + "px";
   ghost.style.top = e.clientY + "px";
-  ghost.style.background = $("clay-color").value;
+}
+function cancelDrag() {
+  clayDrag = null;
+  $("clay-ghost").hidden = true;
+  stage.classList.remove("clay-target");
+}
+function endDrag(e) {
+  const spot = dropSpot(e);
+  cancelDrag();
+  if (spot) addBench(spot);
+  else notice("Drop it on the mug wall or handle, or use Add to front.");
 }
 dragBrick.onpointerdown = (e) => {
   if (e.button !== 0 || !benchPiece()) return;
@@ -260,18 +542,9 @@ dragBrick.onpointermove = (e) => {
 };
 dragBrick.onpointerup = (e) => {
   if (clayDrag !== e.pointerId) return;
-  const spot = dropSpot(e);
-  clayDrag = null;
-  $("clay-ghost").hidden = true;
-  stage.classList.remove("clay-target");
-  if (spot) addBench(spot);
-  else notice("Drop it on the mug wall or handle, or use Add to front.");
+  endDrag(e);
 };
-dragBrick.onpointercancel = () => {
-  clayDrag = null;
-  $("clay-ghost").hidden = true;
-  stage.classList.remove("clay-target");
-};
+dragBrick.onpointercancel = cancelDrag;
 
 const clayView = $("clay-3d"),
   clay3DPane = $("clay-3d-pane");
@@ -338,7 +611,7 @@ function showClay3D() {
   if (clay3DPane.hidden || !ensureClayPreview()) return;
   const p = benchPiece();
   $("clay-preview-dims").textContent = p
-    ? p.depth + " mm thick · drag to turn"
+    ? sizeText() + " · flat relief, even thickness · drag to turn"
     : "Draw a closed shape to preview it";
   const sig = p ? JSON.stringify([p.color, p.depth, p.points]) : "empty";
   if (sig === previewSignature) {

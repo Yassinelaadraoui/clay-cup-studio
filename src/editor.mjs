@@ -6,7 +6,8 @@ import { LIMITS } from "./draft.mjs";
 import { redraw, render, camera, highlight, previewHint } from "./scene.mjs";
 import { persist } from "./drafts.mjs";
 import { syncArt } from "./artwork.mjs";
-import { paintClay } from "./workbench.mjs";
+import { addToTray, paintClay, syncClay } from "./workbench.mjs";
+import { fitOnBoard } from "./tray.mjs";
 
 let stroke = [],
   photo = null,
@@ -79,6 +80,7 @@ export function sync() {
   }
   syncArt();
   guide();
+  syncClay();
 }
 export function labels(p) {
   for (const k of ["depth", "scale", "x", "y"])
@@ -184,7 +186,7 @@ export function paintTrace() {
     ctx.lineJoin = "round";
     ctx.stroke();
   }
-  $("trace-add").disabled = drawing || stroke.length < 3;
+  $("trace-add").disabled = $("trace-tray").disabled = drawing || stroke.length < 3;
 }
 function coords2(e) {
   const r = canvas.getBoundingClientRect();
@@ -264,12 +266,30 @@ $("trace-add").onclick = () => {
     tab("pieces");
   }
 };
+$("trace-tray").onclick = () => {
+  if (stroke.length < 3) return;
+  const name = $("trace-name").value.trim() || "Traced piece";
+  if (addToTray(fitOnBoard(stroke, 40), name, "#efacb5", 2)) {
+    stroke = [];
+    paintTrace();
+    $("trace-name").value = "";
+    tab("clay");
+  }
+};
 export function stepText(p) {
   return (
     p.name +
     (p.surface === "handle" ? " · handle" : "") +
     (p.mount === "point"
-      ? " · contact: " + (p.pin || "center") + " · tilt " + (p.lean ?? 45) + "° · turn " + (p.turn ?? 0) + "°"
+      ? " · contact: " +
+        (p.pin === "picked" && p.pinAt
+          ? "picked spot " + p.pinAt.map((n) => Math.round(n)).join(", ") + " mm from the middle"
+          : p.pin || "center") +
+        " · tilt " +
+        (p.lean ?? 45) +
+        "° · turn " +
+        (p.turn ?? 0) +
+        "°"
       : "") +
     " · " +
     p.depth +
