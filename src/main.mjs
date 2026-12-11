@@ -1,31 +1,14 @@
 // Entry point. Importing a module wires up its controls; boot() loads the saved project.
 import { app } from "./app.mjs";
-import { $, download, notice } from "./util.mjs";
+import { $, notice } from "./util.mjs";
 import { camera, redraw, resetView, screenPointOfLayer, viewState } from "./scene.mjs";
 import { startTour } from "./tour.mjs";
-import { exportModel } from "./export.mjs";
+import "./export.mjs";
 import { paintTrace, sync } from "./editor.mjs";
 import "./artwork.mjs";
 import "./print.mjs";
 import { paintClay } from "./workbench.mjs";
 import { initDrafts, loadInitialDesign, refreshThumbnail } from "./drafts.mjs";
-
-$("export-3d").onclick = async () => {
-  const button = $("export-3d"),
-    format = $("export-format").value,
-    status = $("export-status");
-  button.disabled = true;
-  status.textContent = "Preparing the 3D model…";
-  try {
-    const item = await exportModel(format);
-    download(item.blob, item.name);
-    status.textContent = "Downloaded " + item.name;
-  } catch (e) {
-    status.textContent = "Export could not finish. " + e.message;
-  } finally {
-    button.disabled = false;
-  }
-};
 
 $("reset-view").onclick = resetView;
 $("tour-again").onclick = () => startTour(true);

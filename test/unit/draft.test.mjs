@@ -124,3 +124,16 @@ test("cloneDesign is deep but shares the artwork string; sameDesign compares con
   assert.ok(sameDesign(d, cloneDesign(d)));
   assert.ok(!sameDesign(d, c));
 });
+
+test("print guide settings are kept, cleaned and copied", () => {
+  assert.equal(normalizeDesign({}).guide, undefined);
+  const d = normalizeDesign({ guide: { paper: "letter", notes: "Underglaze: navy\nSlip: white" } });
+  assert.deepEqual(d.guide, { paper: "letter", notes: "Underglaze: navy\nSlip: white" });
+  assert.deepEqual(normalizeDesign({ guide: { paper: "A3", notes: 7 } }).guide, { paper: "a4", notes: "" });
+  assert.equal(normalizeDesign({ guide: { notes: "x".repeat(5000) } }).guide.notes.length, LIMITS.notes);
+  const copy = cloneDesign(d);
+  copy.guide.notes = "changed";
+  assert.equal(d.guide.notes, "Underglaze: navy\nSlip: white");
+  assert.equal(sameDesign(d, cloneDesign(d)), true);
+  assert.deepEqual(fromDesignFile(toDesignFile(d)).guide, d.guide);
+});

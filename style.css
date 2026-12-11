@@ -850,3 +850,169 @@ button.link:hover {
   opacity: 0.8;
 }
 /* /workstream: clay */
+/* workstream: print-export */
+.print-settings textarea {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 4px;
+  font: inherit;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid #c9ada3;
+  background: #fffdfb;
+}
+.export-what {
+  border: 0;
+  padding: 0;
+  margin: 6px 0;
+}
+.export-what legend {
+  font-weight: 700;
+  padding: 0;
+}
+.export-what label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  margin-right: 14px;
+}
+#export-pieces {
+  display: flex;
+  flex-direction: column;
+}
+#export-pieces[hidden] {
+  display: none;
+}
+#export-format-note {
+  margin-top: 6px;
+}
+@media print {
+  #paper {
+    font:
+      10.5pt/1.35 system-ui,
+      sans-serif;
+    color: #000;
+  }
+  #paper h1 {
+    font-size: 21pt;
+    margin: 0 0 1mm;
+  }
+  #paper h2 {
+    font-size: 13.5pt;
+    margin: 5mm 0 2mm;
+    break-after: avoid-page;
+    page-break-after: avoid;
+  }
+  #paper h3 {
+    font-size: 11pt;
+    margin: 3mm 0 1mm;
+    break-after: avoid-page;
+  }
+  #paper .print-howto {
+    border: 0.4mm solid #2a2523;
+    border-radius: 2mm;
+    padding: 2mm 4mm;
+    margin: 3mm 0;
+  }
+  #paper .print-howto ol,
+  #paper .build-steps {
+    margin: 1mm 0;
+    padding-left: 6mm;
+  }
+  #paper .calibration {
+    margin: 2mm 0 3mm;
+  }
+  #paper .dims {
+    border-collapse: collapse;
+    margin: 2mm 0;
+  }
+  #paper .dims th,
+  #paper .dims td {
+    text-align: left;
+    padding: 0.6mm 4mm 0.6mm 0;
+    border-bottom: 0.2mm solid #bbb;
+  }
+  #paper .materials {
+    list-style: none;
+    padding: 0;
+  }
+  #paper .materials li {
+    display: flex;
+    align-items: center;
+    gap: 1mm;
+  }
+  #paper svg.swatch-print {
+    display: inline-block;
+    vertical-align: middle;
+  }
+  #paper .notes {
+    white-space: pre-wrap;
+    border-left: 0.6mm solid #999;
+    padding-left: 3mm;
+  }
+  #paper .write-line {
+    border-bottom: 0.25mm solid #999;
+    height: 8mm;
+  }
+  #paper .views {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3mm;
+  }
+  #paper .view {
+    margin: 0;
+    break-inside: avoid;
+    border: 0.2mm solid #bbb;
+  }
+  #paper .view figcaption {
+    text-align: center;
+    font-size: 9pt;
+  }
+  #paper .strip {
+    break-inside: avoid;
+    page-break-inside: avoid;
+    margin-top: 3mm;
+  }
+  #paper .strip-fig {
+    position: relative;
+  }
+  #paper .strip-fig .paper-art {
+    position: absolute;
+  }
+  #paper .strip-fig svg.marks {
+    position: absolute;
+    left: 0;
+    top: 0;
+  }
+  #paper .cutouts {
+    break-inside: auto;
+    break-before: page;
+    page-break-before: always;
+  }
+  #paper .cutout-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4mm 6mm;
+    align-items: flex-start;
+  }
+  #paper .cutout-grid .piece {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    max-width: 100%;
+  }
+  #paper .cutout-grid small {
+    display: block;
+    margin: 0.5mm 0;
+    font-size: 8.5pt;
+    color: #000;
+  }
+  #paper svg.cutout,
+  #paper svg.placement {
+    display: block;
+    overflow: hidden;
+  }
+}
+/* /workstream: print-export */
