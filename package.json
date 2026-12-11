@@ -2,7 +2,13 @@
   "name": "clay-cup-studio",
   "private": true,
   "scripts": {
-    "build": "esbuild src.mjs --bundle --format=iife --outfile=app.js --minify --legal-comments=eof"
+    "build": "node scripts/build.mjs",
+    "serve": "node scripts/serve.mjs",
+    "start": "npm run build && npm run serve",
+    "test": "node --test test/unit/",
+    "e2e": "playwright test",
+    "lint": "eslint .",
+    "format": "prettier --write ."
   },
   "dependencies": {
     "three": "^0.181.0"
@@ -10,5 +16,7 @@
   "devDependencies": {
     "esbuild": "^0.27.0",
     "prettier": "^3.10.2"
-  }
+  },
+  "version": "2.0.0",
+  "type": "module"
 }

@@ -5,8 +5,13 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="theme-color" content="#f7eee7" />
     <title>Clay Cup Studio</title>
-    <link rel="stylesheet" href="style.css?v=15" />
-    <script defer src="app.js?v=15"></script>
+    <meta name="description" content="Plan handmade clay mugs: wrap your artwork, shape raised clay pieces and print an actual-size worktable guide." />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="icons/icon-180.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <link rel="stylesheet" href="style.css" />
+    <script defer src="app.js"></script>
   </head>
   <body>
     <header class="top">
@@ -25,29 +30,42 @@
       <div class="studio">
         <section class="preview" aria-label="3D mug preview">
           <header>
-            <span class="chip">● LIVE 3D</span><span id="preview-name">Killua • Lightning Club</span>
+            <span class="chip">● LIVE 3D</span><span id="preview-name"></span>
           </header>
           <div id="stage" aria-label="Rotate the mug by dragging"></div>
           <footer>
             <span id="stage-tip">Drag onto the mug or handle · drag empty glaze to turn</span>
             <div>
-              <button id="front">Front</button><button id="side">Handle</button
+              <button id="undo-design" title="Undo (Ctrl+Z)" disabled>↶ Undo</button
+              ><button id="redo-design" title="Redo (Ctrl+Shift+Z)" disabled>↷ Redo</button
+              ><button id="front">Front</button><button id="side">Handle</button
               ><button id="back">Back</button>
             </div>
           </footer>
         </section>
         <section class="editor" aria-label="Mug editor">
           <div class="tabs" role="group" aria-label="Editor views">
-            <button data-tab="pieces" aria-pressed="true">01 Pieces</button
-            ><button data-tab="clay" aria-pressed="false">Clay</button
-            ><button data-tab="sketch" aria-pressed="false">02 Sketch</button
-            ><button data-tab="guide" aria-pressed="false">03 Make</button>
+            <button data-tab="pieces" aria-pressed="true"><b>1</b> Design mug</button
+            ><button data-tab="clay" aria-pressed="false"><b>2</b> Sculpt clay</button
+            ><button data-tab="guide" aria-pressed="false"><b>3</b> Make</button>
           </div>
           <section id="pieces" class="panel">
-            <label class="field">Design name<input id="name" maxlength="60" /></label>
-            <div class="row">
-              <button id="preset">Load Killua</button><button id="blank">New blank mug</button>
-            </div>
+            <details class="projects">
+              <summary>Project · <span id="project-status">saved on this device</span></summary>
+              <label class="field">Open project<select id="draft-list"></select></label>
+              <label class="field">Project name<input id="name" maxlength="60" /></label>
+              <div class="row wrap">
+                <button id="blank">New blank mug</button><button id="preset">New from sample</button
+                ><button id="draft-delete">Delete project</button>
+              </div>
+              <div class="row wrap">
+                <button id="file-save">Save to file</button
+                ><label class="button" tabindex="0" role="button"
+                  >Open file<input type="file" id="file-open" accept=".json,application/json" hidden
+                /></label>
+              </div>
+              <small>Projects stay in this browser. Save to file for a backup you can move to another device.</small>
+            </details>
             <details>
               <summary>Mug size and base colour</summary>
               <div class="dimensions">
@@ -144,6 +162,7 @@
           </section>
           <section id="clay" class="panel" hidden>
             <h2>Clay workbench</h2>
+            <button class="link" id="to-sketch" type="button">Trace from a picture instead →</button>
             <p>
               Draw a closed shape or start with a lump. Pull the edges to stretch them, or pinch a spot to
               narrow it.
@@ -194,6 +213,7 @@
             >
           </section>
           <section id="sketch" class="panel" hidden>
+            <button class="link" id="to-clay" type="button">← Back to the clay workbench</button>
             <h2>Trace a clay piece</h2>
             <p>
               Upload a sketch as a guide, or draw freehand. Draw one closed shape at a time and turn it into a
@@ -257,6 +277,7 @@
         <div>
           <strong>Made at your pace.</strong><br />
           Start with the sample, or shape something entirely yours.
+          <small id="version"></small>
         </div>
       </div>
     </main>

@@ -3,3 +3,6 @@ dist/
 test-results/
 playwright-report/
 *.log
+# Third-party reference art stays in the local project folder only.
+Killua reference.jpg
+supplied-art.mjs
