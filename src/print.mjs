@@ -882,10 +882,13 @@ export function buildPrintPlan(options = {}) {
 let printBusy = false;
 /** Prepare the guide and wait until every printed picture has decoded. Returns #paper. */
 export async function preparePrint(options) {
+  delete $("paper").dataset.ready;
   await scene.readyPrintArtwork();
   const paper = buildPrintPlan(options);
   await Promise.all([...paper.querySelectorAll("img")].map((i) => i.decode().catch(() => {})));
   await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
+  // A stable "finished" flag (the status line can be replaced by autosave messages).
+  paper.dataset.ready = "true";
   return paper;
 }
 async function printPlan() {

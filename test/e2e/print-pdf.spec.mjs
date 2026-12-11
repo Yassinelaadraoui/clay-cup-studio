@@ -63,9 +63,9 @@ for (const paper of ["a4", "letter"]) {
     await page.evaluate(() => (window.print = () => {}));
     await page.click("[data-tab=guide]");
     await page.selectOption("#print-paper", paper);
-    await expect(page.locator("#notice")).toContainText("Paper size saved");
+    await expect.poll(() => page.evaluate(() => globalThis.claycup.app.state.guide?.paper)).toBe(paper);
     await page.click("#print2");
-    await expect(page.locator("#notice")).toContainText("Print guide ready");
+    await expect(page.locator(`#paper[data-ready][data-paper=${paper}]`)).toHaveCount(1);
     const strips = await page.$$eval("#paper .strip", (s) => s.map((x) => +x.dataset.widthMm));
     expect(strips.length).toBeGreaterThan(1);
     const pdf = await page.pdf({ preferCSSPageSize: true, printBackground: false });
