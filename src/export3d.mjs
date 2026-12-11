@@ -54,7 +54,7 @@ async function objPack(model, name) {
       m = o.material;
     if (!v || Array.isArray(m)) continue;
     nm.getNormalMatrix(o.matrixWorld);
-    const mat = "mat_" + ++count,
+    const mat = safe(m.name || "material") + "_" + ++count,
       label = safe(o.name) + "_" + count;
     obj.push("o " + label, "usemtl " + mat);
     for (let i = 0; i < v.count; i++) {
@@ -98,21 +98,25 @@ async function objPack(model, name) {
   );
   return zipSync(files, { level: 4 });
 }
+/**
+ * Put the model in the file's convention. groundY (mm, from the mug foot) keeps separately exported
+ * pieces aligned with the mug; otherwise the model's own lowest point goes on the ground.
+ */
 function prepare(model, format) {
+  model.updateMatrixWorld(true);
+  const ground = Number.isFinite(model.userData.groundY)
+    ? model.userData.groundY
+    : new T.Box3().setFromObject(model).min.y;
   if (format === "stl") {
+    // Z-up, millimetres: Y-up y becomes Z.
     model.rotation.x = Math.PI / 2;
-    model.updateMatrixWorld(true);
-    const bounds = new T.Box3().setFromObject(model);
-    model.position.z -= bounds.min.z;
-    model.updateMatrixWorld(true);
+    model.position.z = -ground;
   } else {
-    model.updateMatrixWorld(true);
-    const bounds = new T.Box3().setFromObject(model);
     const unit = format === "glb" || format === "gltf" ? 0.001 : 1;
     model.scale.setScalar(unit);
-    model.position.y = -bounds.min.y * unit;
-    model.updateMatrixWorld(true);
+    model.position.y = -ground * unit;
   }
+  model.updateMatrixWorld(true);
 }
 export async function exportScene3D(model, format, title) {
   const name = safe(title);

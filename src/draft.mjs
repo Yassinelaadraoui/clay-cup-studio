@@ -12,6 +12,7 @@ export const LIMITS = Object.freeze({
   layers: 36,
   points: 700,
   name: 60,
+  notes: 2000,
 });
 export const DEFAULTS = Object.freeze({ name: "Untitled mug", diameter: 84, height: 94, glaze: "#e7c2ba" });
 export const FILE_FORMAT = "clay-cup-studio";
@@ -81,6 +82,16 @@ export function normalizeDecal(d) {
   return decal;
 }
 
+export const PAPER_SIZES = ["a4", "letter"];
+/** Print guide settings: paper size and the maker's own materials / colour notes. */
+export function normalizeGuide(g) {
+  if (!g || typeof g !== "object") return undefined;
+  return {
+    paper: PAPER_SIZES.includes(g.paper) ? g.paper : "a4",
+    notes: typeof g.notes === "string" ? g.notes.slice(0, LIMITS.notes) : "",
+  };
+}
+
 /**
  * Return a clean copy of any design-like value. Never throws.
  * Unknown fields are dropped; broken layers are skipped rather than failing the whole design.
@@ -99,6 +110,8 @@ export function normalizeDesign(raw) {
   };
   const decal = normalizeDecal(s.decal);
   if (decal) design.decal = decal;
+  const guide = normalizeGuide(s.guide);
+  if (guide) design.guide = guide;
   return design;
 }
 
@@ -110,6 +123,7 @@ export function cloneDesign(s) {
   return {
     ...s,
     decal: s.decal ? { ...s.decal } : undefined,
+    ...(s.guide ? { guide: { ...s.guide } } : {}),
     layers: s.layers.map((p) => ({ ...p, points: p.points.map((q) => [...q]) })),
   };
 }

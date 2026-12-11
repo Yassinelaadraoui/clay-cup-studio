@@ -258,9 +258,42 @@
             <h2>Worktable guide</h2>
             <p>Use the paper plan to check the placement on your actual mug before shaping any clay.</p>
             <div id="steps"></div>
+            <!-- workstream: print-export -->
+            <details class="print-settings" open>
+              <summary>Print the worktable guide</summary>
+              <label class="field"
+                >Paper size<select id="print-paper">
+                  <option value="a4">A4 (210 × 297 mm)</option>
+                  <option value="letter">US Letter (8.5 × 11 in)</option>
+                </select></label
+              >
+              <label class="field"
+                >Materials and colour notes (printed in the guide)<textarea
+                  id="print-notes"
+                  rows="3"
+                  maxlength="2000"
+                  placeholder="e.g. Clay body, underglaze colours, transfer paper"
+                ></textarea>
+              </label>
+              <button id="print2" class="primary">Print guide and templates ↗</button
+              ><small
+                >Print at 100% / Actual size and measure the 50 mm calibration line before cutting. A planning
+                aid: not a food-safety, firing or joint-strength guide.</small
+              >
+            </details>
             <details class="export-panel">
               <summary>Export 3D model</summary>
-              <p>GLB keeps the artwork and editable pieces together. In Blender: File → Import → glTF 2.0.</p>
+              <fieldset class="export-what">
+                <legend>What to export</legend>
+                <label
+                  ><input type="radio" name="export-what" id="export-whole" value="mug" checked /> Whole
+                  mug</label
+                ><label
+                  ><input type="radio" name="export-what" id="export-some" value="pieces" /> Selected clay
+                  pieces</label
+                >
+                <div id="export-pieces" hidden></div>
+              </fieldset>
               <div class="row">
                 <select id="export-format" aria-label="3D export format">
                   <option value="glb">GLB · best for Blender</option>
@@ -269,16 +302,10 @@
                   <option value="stl">STL · geometry only</option></select
                 ><button id="export-3d" class="primary">Download model</button>
               </div>
-              <small id="export-status" role="status"
-                >For a native .blend file, use Convert to Blender in the project folder after downloading a
-                GLB.</small
-              >
+              <small id="export-format-note"></small>
+              <small id="export-status" role="status"></small>
             </details>
-            <button id="print2" class="primary">Print actual-size templates ↗</button
-            ><small
-              >Print at 100% / Actual size. Measure the 50 mm calibration line before cutting. This is a
-              decorative layout guide, not a food-safety or firing guide.</small
-            >
+            <!-- /workstream: print-export -->
           </section>
           <p id="notice" role="status" class="notice">Saved on this device</p>
         </section>
