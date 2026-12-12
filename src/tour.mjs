@@ -6,12 +6,12 @@ const KEY = "clay-cup-studio-tour-done";
 const STEPS = [
   {
     title: "Choose your cup",
-    text: "In Design mug, open “Mug size and base colour” and match the cup you have: diameter, height and glaze.",
+    text: "In Design mug, open “Mug shape”, pick the cup closest to yours and enter its real size and glaze.",
     tab: "pieces",
   },
   {
     title: "Bring your picture",
-    text: "Under “Flat printed artwork”, choose a picture. It wraps around the cup; the original is kept and can be refitted.",
+    text: "Under “Printed artwork”, add your picture. It wraps around the cup; the original is kept, and crops or rotations can be undone.",
     tab: "pieces",
   },
   {

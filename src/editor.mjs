@@ -310,11 +310,11 @@ export function guide() {
   );
   const ol = document.createElement("ol");
   app.state.layers.forEach((p) => ol.append(txt("li", stepText(p))));
-  if (app.state.decal)
+  if (app.state.art?.some((l) => !l.hidden))
     target.append(
       txt(
         "p",
-        "Flat artwork: print the separate artwork panel at actual size. Make the raised pieces using the cutouts below.",
+        "Printed artwork: print the artwork strips from the guide (actual size where the guide says so). Make the raised pieces using the cutouts.",
       ),
     );
   target.append(ol);
