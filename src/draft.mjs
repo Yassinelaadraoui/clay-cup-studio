@@ -14,10 +14,30 @@ export const LIMITS = Object.freeze({
   points: 700,
   name: 60,
   notes: 2000,
+  foot: [30, 130],
+  belly: [-12, 24],
+  wall: [2.5, 8],
+  artLayers: 8,
+  artSize: [4, 600],
+  rotation: [-180, 180],
+  knockout: [0, 80],
 });
+
+// Vessel library. Every kind is a surface of revolution described by rim diameter, foot diameter,
+// height and belly (extra radius at mid-height); see vessel.mjs. "straight" always has foot = rim.
+export const VESSEL_KINDS = ["straight", "tapered", "belly", "latte", "teacup"];
+export const HANDLE_KINDS = ["loop", "d", "sculpt", "none"];
+export const VESSEL_PRESETS = Object.freeze({
+  straight: { label: "Straight mug", diameter: 84, height: 94, foot: 84, belly: 0, wall: 4.3 },
+  tapered: { label: "Tapered mug", diameter: 90, height: 98, foot: 66, belly: 0, wall: 4.3 },
+  belly: { label: "Rounded belly mug", diameter: 80, height: 92, foot: 68, belly: 9, wall: 4.3 },
+  latte: { label: "Tall latte mug", diameter: 82, height: 128, foot: 66, belly: 0, wall: 4.3 },
+  teacup: { label: "Squat teacup", diameter: 94, height: 60, foot: 52, belly: 7, wall: 3.6 },
+});
+const FILLS = ["none", "wrap"];
 export const DEFAULTS = Object.freeze({ name: "Untitled mug", diameter: 84, height: 94, glaze: "#e7c2ba" });
 export const FILE_FORMAT = "clay-cup-studio";
-export const FILE_VERSION = 1;
+export const FILE_VERSION = 2;
 
 // "picked" = a contact point chosen by tapping the piece; its position is pinAt (outline units, unscaled).
 export const PINS = ["center", "top", "bottom", "left", "right", "picked"];
@@ -95,15 +115,55 @@ export function normalizeTrayPiece(t, i = 0) {
   };
 }
 
-export function normalizeDecal(d) {
-  if (!d || typeof d !== "object" || typeof d.src !== "string" || !IMAGE_SRC.test(d.src)) return undefined;
-  const width = num(d.width, 0),
-    height = num(d.height, 0);
-  if (width <= 0 || height <= 0) return undefined;
-  const decal = { src: d.src, width, height, x: num(d.x, 0), y: num(d.y, 0), wrap: d.wrap === true };
-  if (typeof d.matchGlaze === "boolean") decal.matchGlaze = d.matchGlaze;
-  if (HANDLE_STYLES.includes(d.handleStyle)) decal.handleStyle = d.handleStyle;
-  return decal;
+const isImage = (v) => typeof v === "string" && IMAGE_SRC.test(v);
+let artIds = 0;
+export const newArtId = () => "a" + Date.now().toString(36) + (artIds++).toString(36);
+
+function normalizeCrop(c) {
+  const f = (v, d) => within(v, [0, 1], d);
+  if (!c || typeof c !== "object") return { x: 0, y: 0, w: 1, h: 1 };
+  const x = f(c.x, 0),
+    y = f(c.y, 0);
+  return {
+    x,
+    y,
+    w: Math.max(0.02, Math.min(1 - x, f(c.w, 1))),
+    h: Math.max(0.02, Math.min(1 - y, f(c.h, 1))),
+  };
+}
+
+/** One printed artwork layer. Sizes and positions are millimetres in design coordinates. */
+export function normalizeArt(a) {
+  if (!a || typeof a !== "object" || !isImage(a.src)) return null;
+  const width = num(a.width, 0),
+    height = num(a.height, 0);
+  if (width <= 0 || height <= 0) return null;
+  const layer = {
+    id: typeof a.id === "string" && /^[\w-]{1,40}$/.test(a.id) ? a.id : newArtId(),
+    name: text(a.name, "Artwork"),
+    src: a.src,
+    // Pixel size of the stored picture; only the ratio matters (keeps aspect ratio when cropping).
+    iw: Math.max(1, num(a.iw, Math.round(width * 100))),
+    ih: Math.max(1, num(a.ih, Math.round(height * 100))),
+    width: within(width, LIMITS.artSize, width),
+    height: within(height, LIMITS.artSize, height),
+    x: num(a.x, 0),
+    y: num(a.y, 0),
+    rotation: within(a.rotation, LIMITS.rotation, 0),
+    crop: normalizeCrop(a.crop),
+    hidden: a.hidden === true,
+    lock: a.lock !== false,
+    fill: FILLS.includes(a.fill) ? a.fill : "none",
+    knockout: within(a.knockout, LIMITS.knockout, 0),
+  };
+  if (isColor(a.fillColor)) layer.fillColor = a.fillColor.toLowerCase();
+  return layer;
+}
+
+/** Version 1 single `decal` -> one artwork layer. */
+export function decalToArt(d) {
+  if (!d || typeof d !== "object") return null;
+  return normalizeArt({ ...d, name: "Artwork", fill: d.wrap === true ? "wrap" : "none" });
 }
 
 export const PAPER_SIZES = ["a4", "letter"];
@@ -132,8 +192,6 @@ export function normalizeDesign(raw) {
       .filter(Boolean)
       .slice(0, LIMITS.layers),
   };
-  const decal = normalizeDecal(s.decal);
-  if (decal) design.decal = decal;
   const tray = (Array.isArray(s.tray) ? s.tray : [])
     .map(normalizeTrayPiece)
     .filter(Boolean)
@@ -147,6 +205,29 @@ export function normalizeDesign(raw) {
   if (tray.length) design.tray = tray;
   const guide = normalizeGuide(s.guide);
   if (guide) design.guide = guide;
+  const vessel = VESSEL_KINDS.includes(s.vessel) ? s.vessel : "straight",
+    preset = VESSEL_PRESETS[vessel];
+  design.vessel = vessel;
+  design.foot =
+    vessel === "straight"
+      ? design.diameter
+      : within(s.foot, LIMITS.foot, Math.round((design.diameter * preset.foot) / preset.diameter));
+  design.belly = vessel === "straight" ? 0 : within(s.belly, LIMITS.belly, preset.belly);
+  design.wall = within(s.wall, LIMITS.wall, preset.wall);
+  design.handle = HANDLE_KINDS.includes(s.handle) ? s.handle : "loop";
+  if (finite(s.seam)) design.seam = s.seam;
+  const art = Array.isArray(s.art) ? s.art.map(normalizeArt) : [decalToArt(s.decal)];
+  design.art = art.filter(Boolean).slice(0, LIMITS.artLayers);
+  const artIds = new Set();
+  for (const a of design.art) {
+    if (artIds.has(a.id)) a.id = newArtId();
+    artIds.add(a.id);
+  }
+  const handleStyle = s.handleStyle ?? s.decal?.handleStyle;
+  design.handleStyle = HANDLE_STYLES.includes(handleStyle) ? handleStyle : "match";
+  if (design.handleStyle === "art" && typeof s.handleArt === "string" && artIds.has(s.handleArt))
+    design.handleArt = s.handleArt;
+  design.matchGlaze = (s.matchGlaze ?? s.decal?.matchGlaze) !== false;
   return design;
 }
 
@@ -157,7 +238,7 @@ export function normalizeDesign(raw) {
 export function cloneDesign(s) {
   return {
     ...s,
-    decal: s.decal ? { ...s.decal } : undefined,
+    art: (s.art || []).map((a) => ({ ...a, crop: { ...a.crop } })),
     ...(s.guide ? { guide: { ...s.guide } } : {}),
     layers: s.layers.map((p) => ({
       ...p,
@@ -172,8 +253,11 @@ export function cloneDesign(s) {
 export function sameDesign(a, b) {
   if (a === b) return true;
   if (!a || !b) return false;
-  const strip = (s) => JSON.stringify({ ...s, decal: s.decal ? { ...s.decal, src: undefined } : undefined });
-  return (a.decal?.src ?? "") === (b.decal?.src ?? "") && strip(a) === strip(b);
+  const srcs = (s) => (s.art || []).map((l) => l.src);
+  const strip = (s) => JSON.stringify({ ...s, art: (s.art || []).map((l) => ({ ...l, src: undefined })) });
+  const sa = srcs(a),
+    sb = srcs(b);
+  return sa.length === sb.length && sa.every((v, i) => v === sb[i]) && strip(a) === strip(b);
 }
 
 export function toDesignFile(design, appVersion = "") {
